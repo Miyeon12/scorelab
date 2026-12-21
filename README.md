@@ -25,7 +25,10 @@
 `web/`의 파일을 고치고 → `update.js`의 `SL_VER`·`V`와 `version.json`의 `v`·`name`을 같이 올려서 커밋.
 
 ### 앱(APK)을 새로 낼 때
-`android/build.py`로 빌드 → 같은 서명 키로 서명 → GitHub Release에 APK 첨부 → `version.json`의 `apk`를 갱신.
+`android/build.py`로 빌드 → 같은 서명 키로 서명 → `releases/ScoreLab.apk` 교체 → `version.json`의 `apk`를 갱신.
 서명 키(`*.p12`)는 저장소에 올리지 않아요. 키를 잃어버리면 기존 앱 위에 업데이트 설치가 안 돼요.
 
 > 통계로 확률을 추정하는 참고용 도구예요. 결과를 보장하지 않아요.
+
+## 설치 링크
+https://github.com/Miyeon12/scorelab/raw/main/releases/ScoreLab.apk

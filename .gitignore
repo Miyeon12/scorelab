@@ -3,3 +3,4 @@
 *.der
 keystore-password.txt
 *.apk
+!releases/ScoreLab.apk
