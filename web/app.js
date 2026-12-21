@@ -31,7 +31,7 @@ const App = (() => {
   const LKO = Object.fromEntries(LEAGUES.map(l => [l.id, l.ko]));
   const ORDER = Object.fromEntries(LEAGUES.map((l, i) => [l.id, i]));
 
-  const DEF = { v: 3, leagues: LEAGUES.filter(l => l.on).map(l => l.id), depth: 2, refresh: 60, realtime: true, sport: 'soccer' };
+  const DEF = { v: 3, leagues: LEAGUES.filter(l => l.on).map(l => l.id), depth: 2, refresh: 15, realtime: true, sport: 'soccer' };
   let S = { ...DEF, ...Store.get('settings', {}) };
   delete S.demo;
   if ((S.v || 0) < 2) { S = { ...S, depth: 2 }; delete S.key; } // API-Football → 무료 데이터로 이전
@@ -41,6 +41,8 @@ const App = (() => {
   if (fresh.length || !S.known || S.v < 3) { S = { ...S, v: 3, leagues: [...new Set([...S.leagues, ...fresh])], known: LEAGUES.map(l => l.id) }; Store.set('settings', S); }
   // v2.1: 한국 리그(K리그1·KBL·KBO)를 기존 사용자에게도 한 번 켜줌
   if ((S.v || 0) < 4) { S = { ...S, v: 4, leagues: [...new Set([...S.leagues, 292, 1004, 2002])] }; Store.set('settings', S); }
+  // v3.1: 목록 갱신 기본 15초 (예전 기본 60초였던 경우만)
+  if ((S.v || 0) < 5) { S = { ...S, v: 5, refresh: S.refresh >= 60 ? 15 : S.refresh }; Store.set('settings', S); }
   const settings = () => S;
   const save = () => Store.set('settings', S);
 
@@ -279,6 +281,18 @@ const App = (() => {
   }
   const emptyMsg = () => { const m = new Date().getMonth() + 1; return S.sport === 'baseball' && (m < 3 || m > 10) ? '지금은 야구 비시즌이에요 (KBO·MLB 3~10월).' : '켜 둔 리그에 이 날 일정이 없어요.'; };
 
+  const lastScore = new Map();
+  // ───── 내 팀 (즐겨찾기) ─────
+  const favs = () => Store.get('favs', {});
+  const favKey = (t, lid) => `${lid}:${t.id}`;
+  const isFav = (t, lid) => !!favs()[favKey(t, lid)];
+  function toggleFav(t, f) {
+    const all = favs(), k = favKey(t, f.league.id);
+    if (all[k]) delete all[k]; else all[k] = { id: t.id, lid: f.league.id, name: tn(t), logo: t.logo || '', sp: spOf(f) };
+    Store.set('favs', all);
+    return !!all[k];
+  }
+  const favGame = f => isFav(f.teams.home, f.league.id) || isFav(f.teams.away, f.league.id);
   function matchRow(f) {
     const st = f.fixture.status.short;
     const lv = isLive(f), fin = isFin(f);
@@ -301,9 +315,14 @@ const App = (() => {
       : `<div class="t"><b>${hm(f.fixture.timestamp)}</b>${st === 'NS' ? '' : `<em>${esc({ PST: '연기', CANC: '취소', ABD: '중단' }[st] || st)}</em>`}</div>`;
     const win = (x, y) => fin && x != null && y != null && x > y;
     const lose = (x, y) => fin && x != null && y != null && x < y;
-    const line = (t, x, y) => `<div class="tl${win(x, y) ? ' w' : ''}${lose(x, y) ? ' l' : ''}">${logo(t)}<span class="nm">${esc(tn(t))}</span><b class="${lv ? 'lv' : ''}">${x ?? ''}</b></div>`;
+    // 점수가 바뀐 경기는 잠깐 깜빡임
+    const sk = `${gh}:${ga}`, prev = lastScore.get(f.fixture.id) || { sk };
+    if (prev.sk !== sk && lv) { const [pgh, pga] = prev.sk.split(':'); prev.until = Date.now() + 2500; prev.h = String(gh) !== pgh; prev.a = String(ga) !== pga; }
+    prev.sk = sk; lastScore.set(f.fixture.id, prev);
+    const fl = prev.until > Date.now(), hotH = fl && prev.h, hotA = fl && prev.a;
+    const line = (t, x, y, hot) => `<div class="tl${win(x, y) ? ' w' : ''}${lose(x, y) ? ' l' : ''}">${logo(t)}<span class="nm">${esc(tn(t))}${isFav(t, f.league.id) ? '<i class="fv">★</i>' : ''}</span><b class="${lv ? 'lv' : ''}${hot ? ' hot' : ''}">${x ?? ''}</b></div>`;
     fxMap.set(f.fixture.id, f);
-    return `<div class="m${lv ? ' is-live' : ''}" data-fid="${f.fixture.id}">${time}<div class="tms">${line(h, gh, ga)}${line(a, ga, gh)}${foot}</div>${oddsRow(f)}</div>`;
+    return `<div class="m${lv ? ' is-live' : ''}${hotH || hotA ? ' scored' : ''}" data-fid="${f.fixture.id}">${time}<div class="tms">${line(h, gh, ga, hotH)}${line(a, ga, gh, hotA)}${foot}</div>${oddsRow(f)}</div>`;
   }
   // 경기 중 시간 표시: 축구 63' · 농구 3Q 5:12 · 야구 5회말
   function liveClock(f) {
@@ -334,6 +353,11 @@ const App = (() => {
 
   const SPI = { soccer: '⚽', basketball: '🏀', baseball: '⚾' };
   function grouped(list) {
+    const mine = list.filter(favGame).sort((a, b) => (isLive(b) - isLive(a)) || a.fixture.timestamp - b.fixture.timestamp);
+    const pin = mine.length ? `<section class="lgc myt"><div class="lgh2"><span class="lgi">⭐</span><b>내 팀</b><span>${mine.length}경기</span></div>${mine.map(matchRow).join('')}</section>` : '';
+    return pin + groupedL(list);
+  }
+  function groupedL(list) {
     const g = {};
     list.forEach(f => (g[f.league.id] = g[f.league.id] || []).push(f));
     return Object.keys(g).sort((a, b) => ORDER[a] - ORDER[b]).map(lid => {
@@ -778,6 +802,10 @@ const App = (() => {
         <div class="fl" style="align-items:center;padding-top:10px"><span>목록 갱신 간격</span><select id="refresh" style="width:auto">${[10, 15, 30, 60, 120, 300].map(n => `<option value="${n}" ${S.refresh == n ? 'selected' : ''}>${n < 120 ? n + '초' : n / 60 + '분'}</option>`).join('')}</select></div>
         <p class="sub" style="margin:8px 0 0">한국 리그 경기 화면은 문자중계를 5초마다 받아요. 앱이 화면에 없으면 멈춰요.</p>
       </div>
+      <div class="card"><h2 class="ct">내 팀</h2>
+        ${Object.entries(favs()).length ? `<div class="favl">${Object.entries(favs()).map(([k, t]) => `<div class="fvi">${t.logo ? `<img src="${esc(t.logo)}" alt="" onerror="this.style.visibility='hidden'">` : `<span class="lgi">${SPI[t.sp] || ''}</span>`}<span>${esc(t.name)}<em>${esc(LKO[t.lid] || '')}</em></span><button class="lnk" data-unfav="${esc(k)}">빼기</button></div>`).join('')}</div>` : ''}
+        <p class="sub" style="margin:6px 0 0">경기 화면에서 팀 이름 옆 ☆을 누르면 추가돼요. 내 팀 경기는 경기 목록 맨 위에 모아서 보여요.</p>
+      </div>
       <div class="card"><h2 class="ct">리그</h2>
         ${SPORTS.map(([k, n, ic]) => { const ls = LEAGUES.filter(l => l.sp === k && !l.na), on = ls.filter(l => S.leagues.includes(l.id)).length; return `<details class="lgd2"><summary><span>${ic} ${n}</span><em>${on}/${ls.length} 켜짐</em></summary>${ls.map(l => `<label class="ck"><input type="checkbox" data-lg="${l.id}" ${S.leagues.includes(l.id) ? 'checked' : ''}> ${esc(l.ko)} <span class="sub">${esc(l.c)}</span></label>`).join('')}</details>`; }).join('')}
       </div>
@@ -799,6 +827,7 @@ const App = (() => {
       <p class="disc">스코어랩 · 통계로 확률을 추정하는 참고용 도구예요. 결과를 보장하지 않아요.</p></div>`;
     $('#rt').onchange = e => { S.realtime = e.target.checked; save(); usageLabel(); };
     $('#refresh').onchange = e => { S.refresh = +e.target.value; save(); };
+    v.querySelectorAll('[data-unfav]').forEach(b => b.onclick = () => { const all = favs(); delete all[b.dataset.unfav]; Store.set('favs', all); settingsView(); });
     v.querySelectorAll('[data-lg]').forEach(c => c.onchange = () => { const id = +c.dataset.lg; S.leagues = c.checked ? [...new Set([...S.leagues, id])] : S.leagues.filter(x => x !== id); save(); const d = c.closest('details'); const ls = d.querySelectorAll('[data-lg]'); d.querySelector('em').textContent = `${[...ls].filter(x => x.checked).length}/${ls.length} 켜짐`; });
     v.querySelectorAll('[data-diag]').forEach(b => b.onclick = async () => { const o = $('#diag'); o.textContent = '확인 중…'; o.textContent = navigator.userAgent.slice(-60) + '\n' + await Api.nvDiag(+b.dataset.diag); });
     $('#depth').onchange = e => { S.depth = +e.target.value; save(); };
@@ -860,7 +889,8 @@ const App = (() => {
     analyze(+fid);
     clearInterval(sTimer);
     // 한국 리그는 다음 문자중계를 5초마다 확인 (실시간 중계)
-    if (S.realtime) sTimer = setInterval(() => { if (!document.hidden) sheetTick(); }, (Api.isKor(+fid) ? 5 : S.refresh) * 1000);
+    // 해외 리그는 경기 중이면 ESPN 요약을 8초마다
+    if (S.realtime) sTimer = setInterval(() => { if (!document.hidden) sheetTick(); }, (Api.isKor(+fid) ? 5 : 8) * 1000);
   }
   function closeMatch() {
     sheet.classList.remove('open');
@@ -868,7 +898,7 @@ const App = (() => {
     sheet.innerHTML = '';
     document.body.style.overflow = '';
     clearInterval(sTimer);
-    if (cur) Live.drop(cur.f.fixture.id);
+    if (cur) { Live.drop(cur.f.fixture.id); LiveX.drop(cur.f.fixture.id); }
     cur = null;
     if (tab !== 'settings') setTab(tab);
   }
@@ -891,8 +921,20 @@ const App = (() => {
           stamp();
         }
       } else if (isLive(f) || (f.fixture.status.short === 'NS' && f.fixture.timestamp < t)) {
-        const nf = await Api.fixture(f.fixture.id, 15, true);
-        if (nf) { cur.f = nf; syncResults([nf]); render(true); stamp(); }
+        const r = await Api.espnLive(f.fixture.id);
+        if (r && cur && cur.f.fixture.id === r.f.fixture.id) {
+          const changed = r.f.fixture.status.short !== f.fixture.status.short && (isFin(r.f) || f.fixture.status.short === 'NS');
+          cur.f = r.f; cur.ex = r.x; syncResults([r.f]);
+          if (changed) render(true); else liveRefresh();
+          stamp();
+        }
+      } else if (Api.isKor(f.fixture.id)) {
+        // K리그 경기 전: 선발 명단은 1분에 한 번만 확인
+        if (spOf(f) === 'soccer' && f.fixture.status.short === 'NS' && f.fixture.timestamp - t < 90 * 60 && !(cur.live && cur.live.hp.some(p => p.isStarted)) && Date.now() - (cur.luAt || 0) > 60e3) {
+          cur.luAt = Date.now();
+          const r = await Api.gameLive(f.fixture.id);
+          if (r && cur && cur.f.fixture.id === r.f.fixture.id) { cur.live = r.live; const lu = sheet.querySelector('#luSlot'); if (lu) lu.innerHTML = Live.lineup(r.live); stamp(); }
+        }
       } else if (spOf(f) === 'soccer' && !isFin(f) && !cur.p.hasConfirmed && f.fixture.timestamp - t < 75 * 60) {
         await analyze(f.fixture.id, false, true);
         stamp();
@@ -961,7 +1003,15 @@ const App = (() => {
 
   // 한국 리그: 경기 중·종료면 문자중계·기록을 같이 받아옴
   async function withLive() {
-    if (!cur || !Api.isKor(cur.f.fixture.id) || cur.f.fixture.status.short === 'NS' && cur.f.fixture.timestamp > nowS() + 300) return;
+    if (!cur) return;
+    // K리그: 킥오프 90분 전부터 선발 명단 확인
+    const klPre = Api.isKor(cur.f.fixture.id) && spOf(cur.f) === 'soccer' && cur.f.fixture.status.short === 'NS' && cur.f.fixture.timestamp < nowS() + 90 * 60;
+    if (!klPre && cur.f.fixture.status.short === 'NS' && cur.f.fixture.timestamp > nowS() + 300) return;
+    if (!Api.isKor(cur.f.fixture.id)) {
+      if (!isLive(cur.f) && !isFin(cur.f)) return;
+      try { const r = await Api.espnLive(cur.f.fixture.id); if (r) { cur.f = r.f; cur.ex = r.x; syncResults([r.f]); } } catch { }
+      return;
+    }
     try { const r = await Api.gameLive(cur.f.fixture.id); if (r) { cur.f = r.f; cur.live = r.live; syncResults([r.f]); } } catch { }
   }
   // 경기 전 확률 (저장된 경기 전 예측)
@@ -978,6 +1028,8 @@ const App = (() => {
     if (top) { top.outerHTML = headHTML(); bindHead(); }
     liveRecDraw();
     if (cur.live) { const slot = sheet.querySelector('#trkSlot'); const n = Live.node(cur.f.fixture.id, cur.f, cur.live); if (slot) slot.replaceWith(n); }
+    if (cur.live && spOf(cur.f) === 'soccer') { const lu = sheet.querySelector('#luSlot'); if (lu) lu.innerHTML = Live.lineup(cur.live); }
+    if (cur.ex) { const slot = sheet.querySelector('#trkSlot'); const n = LiveX.node(cur.f.fixture.id, cur.f, cur.ex); if (slot) slot.replaceWith(n); }
     calcOdds();
   }
   function liveRecDraw() {
@@ -1011,7 +1063,7 @@ const App = (() => {
     const h = f.teams.home, a = f.teams.away;
     void gh; void ga; void probs;
 
-    const hasTrk = !!(cur.live && (lv || fin)) || (soc && (lv || fin) && (f.events || []).length > 0);
+    const hasTrk = !!((cur.live || cur.ex) && (lv || fin)) || (soc && (lv || fin) && (f.events || []).length > 0);
     const panes = [['sum', '요약'], hasTrk && ['trk', lv ? '실시간 중계' : '중계 기록'], ['ana', '분석'], ['h2h', '전적'], !fin && ['odds', '배당']].filter(Boolean);
     if (!cur.pane || !panes.some(x => x[0] === cur.pane)) cur.pane = lv && hasTrk ? 'trk' : 'sum';
     const row = (lab, x, y, hi = true) => x == null || y == null ? '' : `<div class="cmp"><b class="${(hi ? x > y : x < y) ? 'bt' : ''}">${x}</b><span>${lab}</span><b class="${(hi ? y > x : y < x) ? 'bt' : ''}">${y}</b></div>`;
@@ -1022,9 +1074,10 @@ const App = (() => {
     <div class="pane" data-p="sum">
       <div class="sec card rec lvrec" id="liveRec" style="display:none"></div>
       <div class="sec card rec" id="recSec"></div>
+      <div id="luSlot">${soc && cur.live ? Live.lineup(cur.live) : ''}</div>
       ${soc ? soccerSecs(f, p, fid, lv, fin) : sp === 'basketball' ? hoopSecs(f, p) : baseSecs(f, p)}
     </div>
-    <div class="pane" data-p="trk"><div id="trkSlot"></div>${soc && (lv || fin) && !cur.live ? eventsSec(f, pr) : ''}</div>
+    <div class="pane" data-p="trk"><div id="trkSlot"></div>${soc && (lv || fin) && !cur.live && !cur.ex ? eventsSec(f, pr) : ''}</div>
     <div class="pane" data-p="ana">
       ${adjSec(p, sp)}
       <div class="sec card"><h2>최근 흐름 <em>직전 경기 포함</em></h2>
@@ -1045,6 +1098,7 @@ const App = (() => {
     bindPicker();
     liveRecDraw();
     if (cur.live && (lv || fin)) { const slot = sheet.querySelector('#trkSlot'); if (slot) slot.replaceWith(Live.node(fid, f, cur.live)); }
+    else if (cur.ex && (lv || fin)) { const slot = sheet.querySelector('#trkSlot'); if (slot) slot.replaceWith(LiveX.node(fid, f, cur.ex)); }
     oddsSec();
     showPane();
     sheet.querySelectorAll('[data-pane]').forEach(b => b.onclick = () => { cur.pane = b.dataset.pane; showPane(); const top = sheet.querySelector('.ptabs'); if (sheet.scrollTop > top.offsetTop) sheet.scrollTop = top.offsetTop; });
@@ -1055,7 +1109,15 @@ const App = (() => {
     sheet.querySelectorAll('.pane').forEach(el => el.classList.toggle('on', el.dataset.p === cur.pane));
     sheet.querySelectorAll('[data-pane]').forEach(b => b.classList.toggle('on', b.dataset.pane === cur.pane));
   }
-  function bindHead() { $('#bk').onclick = () => history.back(); $('#rf').onclick = () => analyze(cur.f.fixture.id, true); }
+  function bindHead() {
+    $('#bk').onclick = () => history.back(); $('#rf').onclick = () => analyze(cur.f.fixture.id, true);
+    sheet.querySelectorAll('[data-fav]').forEach(b => b.onclick = () => {
+      const t = b.dataset.fav === 'h' ? cur.f.teams.home : cur.f.teams.away, on = toggleFav(t, cur.f);
+      b.classList.toggle('on', on); b.textContent = on ? '★' : '☆';
+      toast(on ? `${tn(t)} · 내 팀에 추가 ⭐ 경기 목록 맨 위에 모아 보여요.` : `${tn(t)} · 내 팀에서 뺐어요.`);
+    });
+  }
+
   function headHTML() {
     const { f, p } = cur;
     const lv = isLive(f), fin = isFin(f), gh = f.goals.home, ga = f.goals.away, probs = ctxNow();
@@ -1066,9 +1128,9 @@ const App = (() => {
     const pre = lv ? ctxPre() : null;
     return `<div class="sh-top">
       <div class="bar"><button id="bk" aria-label="뒤로">←</button><span>${esc(LKO[f.league.id] || f.league.name)}${f.league.round ? ' · ' + esc(f.league.round) : ''}</span><button id="rf" aria-label="새로고침" style="margin-left:auto">↻</button></div>
-      <div class="vs"><div class="nm">${bigLogo(h)}${esc(tn(h))}</div>
+      <div class="vs"><div class="nm">${bigLogo(h)}<span>${esc(tn(h))}<button class="favb${isFav(h, f.league.id) ? ' on' : ''}" data-fav="h" aria-label="내 팀">${isFav(h, f.league.id) ? '★' : '☆'}</button></span></div>
         <div><div class="big">${gh == null ? 'vs' : `${gh} : ${ga}`}</div><div class="st${lv ? ' live' : ''}">${st}</div></div>
-        <div class="nm">${bigLogo(a)}${esc(tn(a))}</div></div>
+        <div class="nm">${bigLogo(a)}<span>${esc(tn(a))}<button class="favb${isFav(a, f.league.id) ? ' on' : ''}" data-fav="a" aria-label="내 팀">${isFav(a, f.league.id) ? '★' : '☆'}</button></span></div></div>
       <div class="pbar"><div class="h" style="width:${probs.H * 100}%">${pct(probs.H)}</div>${soc ? `<div class="d" style="width:${probs.D * 100}%">${pct(probs.D)}</div>` : ''}<div class="a" style="width:${probs.A * 100}%">${pct(probs.A)}</div></div>
       <div class="plab"><span>홈 승</span><span>${lv ? '실시간 확률 (현재 스코어·남은 시간)' : `${soc ? '무승부 · ' : ''}신뢰도 ${p.conf}`}</span><span>원정 승</span></div>
       ${pre ? `<div class="prebar"><span>경기 전 예측</span><div class="pbar sm"><div class="h" style="width:${pre.H * 100}%">${pct(pre.H)}</div>${soc ? `<div class="d" style="width:${pre.D * 100}%">${pct(pre.D)}</div>` : ''}<div class="a" style="width:${pre.A * 100}%">${pct(pre.A)}</div></div></div>` : ''}

@@ -272,5 +272,39 @@ const Live = (() => {
   }
 
   function drop(fid) { const st = nodes.get(fid); if (st) { clearInterval(st.timer); nodes.delete(fid); } }
-  return { node, analysis, drop };
+
+  // ───── K리그 선발 명단 (다음: 경기 약 1시간 전 발표) ─────
+  function lineup(d) {
+    const st = side => (side === 'H' ? d.hp : d.ap).filter(p => p.isStarted);
+    const H = st('H'), A = st('A');
+    if (H.length < 11 && A.length < 11) return '';
+    const ROWS = { GK: 0, DF: 1, MF: 2, FW: 3 };
+    const goals = new Map(), cards = new Map(), outs = new Map();
+    (d.goal || []).forEach(g => { if (g.goalType !== 'OWN' && g.person) goals.set(g.person.personId, (goals.get(g.person.personId) || 0) + 1); });
+    (d.booking || []).forEach(b => b.person && cards.set(b.person.personId, b.cardType === 'RED' || cards.get(b.person.personId) === 'YELLOW' && b.cardType === 'YELLOW' ? 'RED' : 'YELLOW'));
+    const absMin = (pt, m) => (/SECOND/.test(pt || '') ? 45 : /EXTRA/.test(pt || '') ? 90 : 0) + (+m || 0);
+    (d.substitution || []).forEach(x => x.outPerson && outs.set(x.outPerson.personId, { m: absMin(x.periodType, x.timeMin), inn: x.inPerson?.nameKo }));
+    const form = ps => [1, 2, 3].map(r => ps.filter(p => ROWS[p.positionName] === r).length).filter(Boolean).join('-');
+    const place = (ps, side) => {
+      const rows = [0, 1, 2, 3].map(r => ps.filter(p => (ROWS[p.positionName] ?? 2) === r).sort((a, b) => (a.formationPlace || 0) - (b.formationPlace || 0))).filter(r => r.length);
+      const out = [];
+      rows.forEach((r, ri) => { const xr = ri === 0 ? 9 : 9 + ri / (rows.length - 1) * 104; r.forEach((p, j) => out.push({ p, x: side === 'H' ? xr : 280 - xr, y: side === 'H' ? 180 - (j + 1) / (r.length + 1) * 180 : (j + 1) / (r.length + 1) * 180 })); });
+      return out;
+    };
+    const dot = ({ p, x, y }, c) => { const g = goals.get(p.personId), cd = cards.get(p.personId), o = outs.get(p.personId);
+      return `<g transform="translate(${x.toFixed(1)} ${y.toFixed(1)})" style="opacity:${o ? .55 : 1}"><circle r="7.5" style="fill:${c};stroke:#fff;stroke-width:1"/><text y="3" text-anchor="middle" class="jn">${esc(p.backNumber || '')}</text>
+        <text y="16" text-anchor="middle" class="pn2">${esc(p.nameKo || p.name)}</text>${g ? `<text x="7" y="-5" class="ev">${'⚽'.repeat(Math.min(3, g))}</text>` : ''}${cd ? `<rect x="-11" y="-11" width="5" height="7" rx="1" style="fill:${cd === 'RED' ? '#e5484d' : '#f2c94c'}"/>` : ''}${o ? `<text x="8" y="8" class="ev so">▼${o.m}'</text>` : ''}</g>`; };
+    const bench = side => { const ins = (d.substitution || []).filter(x => x.homeAway === (side === 'H' ? 'HOME' : 'AWAY'));
+      return ins.length ? ins.map(x => `<div class="sbn"><span class="dot" style="background:${side === 'H' ? HC : AC}"></span>${absMin(x.periodType, x.timeMin)}' <b>${esc(x.inPerson?.nameKo || '')}</b> ↔ ${esc(x.outPerson?.nameKo || '')}</div>`).join('') : ''; };
+    const subs = bench('H') + bench('A');
+    return `<div class="sec card klu"><h2>선발 명단 <em>${esc(form(H) || '-')} vs ${esc(form(A) || '-')}</em></h2>
+      <div class="trk-stage"><svg viewBox="0 0 280 180" class="pitch" aria-label="선발 명단"><rect x="1" y="1" width="278" height="178" rx="3" class="fl"/>
+        <line x1="140" y1="1" x2="140" y2="179"/><circle cx="140" cy="90" r="22"/><rect x="1" y="44" width="40" height="92"/><rect x="239" y="44" width="40" height="92"/><rect x="1" y="70" width="14" height="40"/><rect x="265" y="70" width="14" height="40"/>
+        ${place(H, 'H').map(o => dot(o, HC)).join('')}${place(A, 'A').map(o => dot(o, AC)).join('')}</svg></div>
+      <div class="lgd" style="margin:6px 2px 0"><span><i style="background:${HC}"></i>${esc(d.hn)} (홈)</span><span><i style="background:${AC}"></i>${esc(d.an)} (원정)</span></div>
+      ${subs ? `<details class="trk-feed-box"><summary class="sub">교체 ${(d.substitution || []).length}명</summary>${subs}</details>` : ''}
+      <p class="sub trk-note">다음 스포츠 발표 기준 (보통 킥오프 1시간 전). 좌우 위치는 대략이에요.</p></div>`;
+  }
+
+  return { node, analysis, drop, lineup };
 })();

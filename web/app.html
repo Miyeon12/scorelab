@@ -413,6 +413,33 @@ nav.tabs button.on svg{background:light-dark(#dff3e8,#123a29);border-radius:999p
 #updbar div{flex:1;min-width:0}#updbar b{display:block;font-size:14px}#updbar span{font-size:12px;color:#b9d6c8}
 #updbar .go{background:var(--lime,#c6f432);color:#0b3d2c;border:0;border-radius:10px;padding:9px 14px;font-weight:900;font-size:14px;text-decoration:none}
 #updbar .x{background:none;border:0;color:#b9d6c8;font-size:16px;padding:6px}
+/* 해외 리그 중계 */
+.sb b.bt{color:var(--pitch-ink,#1a8a5c)}
+.trk-wp:empty{display:none}.trk-wp{margin:8px 0}
+.wph{display:flex;justify-content:space-between;align-items:center;font-size:13px;margin-bottom:4px}.wph span{font-size:12px;color:var(--sub);display:flex;align-items:center;gap:4px}.wph i{width:8px;height:8px;border-radius:50%;display:inline-block}
+.wpc{width:100%;height:70px;display:block;border-radius:8px;background:light-dark(#f3f5f2,#0f1914)}
+.wpline{fill:none;stroke:var(--ink);stroke-width:1.6;vector-effect:non-scaling-stroke}.wpm{stroke:var(--sub);stroke-dasharray:3 3;stroke-width:1;vector-effect:non-scaling-stroke}
+.wpq{stroke:var(--line);stroke-width:1;vector-effect:non-scaling-stroke}.wpl{font-size:8px;fill:var(--sub)}
+.wpax{display:flex;justify-content:space-between;font-size:11px;color:var(--sub);margin-top:2px}
+.sbx{margin-top:6px}
+.tps{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:8px}
+.tp{display:flex;align-items:baseline;gap:4px;font-size:13px;padding:3px 0}.tp span:nth-child(2){flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tp em{font-style:normal;font-size:11px;color:var(--sub)}
+.mlbst{display:grid;grid-template-columns:1fr 34%;gap:8px;align-items:center}
+.zone{background:#1d2a24;border-radius:10px}.zone .zbg{fill:#1d2a24}.zone .zr{fill:none;stroke:#fff;stroke-width:1.4}.zone .zg{stroke:#fff;stroke-opacity:.3;stroke-width:.8}.zone .zh{fill:#fff;opacity:.8}
+.zone .pzn{font-size:6.5px;font-weight:900;fill:#111}
+.pitch .jn{font-size:7px;font-weight:900;fill:#fff}.pitch .pn2{font-size:6.3px;font-weight:700;fill:#fff;paint-order:stroke;stroke:#0008;stroke-width:2.4}
+.pitch .ev{font-size:7px}.pitch .ev.so{fill:#fff;font-weight:700;paint-order:stroke;stroke:#000a;stroke-width:2}.pitch .nolu{fill:#fff;font-size:11px;opacity:.85}
+.tl{position:relative;height:44px}.tlbar{position:absolute;left:0;right:0;top:19px;height:6px;border-radius:3px;background:var(--line)}.tlfill{height:100%;border-radius:3px;background:var(--lime,#c6f432)}
+.tlbar i{position:absolute;top:-3px;width:1px;height:12px;background:var(--sub)}
+.tle{position:absolute;transform:translateX(-50%);font-size:13px;line-height:1}.tle.up{top:0}.tle.dn{top:28px}
+.m.scored{animation:scd 2.4s ease-out}@keyframes scd{0%,30%{background:color-mix(in srgb,var(--lime,#c6f432) 35%,transparent)}100%{}}
+.tl b.hot{animation:hotb 2.4s ease-out}@keyframes hotb{0%,40%{transform:scale(1.35);color:var(--coral)}100%{}}
+.fv{font-style:normal;color:#f5b301;font-size:11px;margin-left:3px}
+.myt .lgh2{background:color-mix(in srgb,#f5b301 12%,transparent)}
+.favb{background:none;border:0;color:#fff9;font-size:18px;padding:2px 4px;vertical-align:-1px;cursor:pointer}.favb.on{color:#ffd23f}
+.favl .fvi{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--line)}.favl img,.favl .lgi{width:26px;height:26px;object-fit:contain}
+.favl .fvi span{flex:1;font-weight:700}.favl em{font-style:normal;font-weight:400;font-size:12px;color:var(--sub);margin-left:6px}
+.sbn{font-size:13px;padding:5px 0;border-bottom:1px solid var(--line)}
 </style>
 </head>
 <body>
@@ -434,6 +461,7 @@ nav.tabs button.on svg{background:light-dark(#dff3e8,#123a29);border-radius:999p
 <script src="api.js"></script>
 <script src="teams.js"></script>
 <script src="live.js"></script>
+<script src="livex.js"></script>
 <script src="update.js"></script>
 <script src="app.js"></script>
 <script>

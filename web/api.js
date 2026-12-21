@@ -358,6 +358,26 @@ const Api = (() => {
     return f;
   }
 
+  // 해외 리그 실시간 중계: ESPN 요약을 캐시 없이 받아서 중계 화면용으로 추림 (요약은 1MB 가까이라 저장하지 않음)
+  async function espnLive(id) {
+    const lid = fl[id];
+    if (!PATH[lid] || NV[lid]) return null;
+    let r;
+    try { r = await fetch(`${SITE}${PATH[lid]}/summary?event=${id}&_=${Date.now()}`, { cache: 'no-store' }); } catch { throw new Error('인터넷 연결을 확인해 주세요.'); }
+    bump();
+    if (!r.ok) throw new Error(`중계 데이터를 못 받았어요 (${r.status})`);
+    const d = await r.json();
+    const comp = d.header?.competitions?.[0];
+    if (!comp) return null;
+    const f = conv({ id, date: comp.date, status: comp.status, competitions: [comp], season: d.header?.season, league: d.header?.league }, lid);
+    const kev = f.sport === 'soccer' ? details(d.keyEvents) : [];
+    if (kev.length) f.events = kev;
+    const cs = comp.competitors || [], H = cs.find(c => c.homeAway === 'home') || {}, A = cs.find(c => c.homeAway === 'away') || {};
+    return { f, x: { sp: f.sport, lid, at: Date.now(), hid: String(H.team?.id || ''), aid: String(A.team?.id || ''), hn: f.teams.home.name, an: f.teams.away.name,
+      st: comp.status || {}, hls: (H.linescores || []), als: (A.linescores || []), plays: d.plays || [], wp: d.winprobability || [],
+      box: d.boxscore || {}, rosters: d.rosters || [], kev: d.keyEvents || [], comm: d.commentary || [], situation: d.situation || comp.situation || null } };
+  }
+
   // 농구 부상자 + 팀 주요 선수(득점·리바·어시 1위)
   async function injuries(id) {
     if (NV[fl[id]]) return { list: [], leaders: {} };
@@ -528,5 +548,5 @@ const Api = (() => {
   }
   const xodds = id => xo[id] || null;
 
-  return { failed: () => [...failed], kboStarters, gameLive, isKor, nvDiag, today, ymd, usage, live, PATH, sportOf, h2h, xodds, fixturesByDate, liveAll, fixture, lineups, teamLast, standings, injuries };
+  return { espnLive, failed: () => [...failed], kboStarters, gameLive, isKor, nvDiag, today, ymd, usage, live, PATH, sportOf, h2h, xodds, fixturesByDate, liveAll, fixture, lineups, teamLast, standings, injuries };
 })();

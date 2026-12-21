@@ -1,9 +1,22 @@
 {
-  "v": 301,
-  "name": "3.0.1",
+  "v": 302,
+  "name": "3.0.2",
   "minApk": 9,
   "entry": "app.html",
-  "scripts": ["model.js", "api.js", "teams.js", "live.js", "update.js", "app.js"],
-  "notes": "",
-  "apk": { "vc": 9, "name": "3.1", "url": "https://github.com/Miyeon12/scorelab/raw/main/releases/ScoreLab.apk", "notes": "" }
+  "scripts": [
+    "model.js",
+    "api.js",
+    "teams.js",
+    "live.js",
+    "livex.js",
+    "update.js",
+    "app.js"
+  ],
+  "notes": "해외 리그 실시간 중계 · 내 팀 · K리그 선발 명단",
+  "apk": {
+    "vc": 9,
+    "name": "3.1",
+    "url": "https://github.com/Miyeon12/scorelab/raw/main/releases/ScoreLab.apk",
+    "notes": ""
+  }
 }
