@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b3d2c"><title>스코어랩</title>
+<style>html,body{margin:0;height:100%;background:#0b3d2c}</style>
+<script>
+// 스코어랩 시작 로더: 깃허브에서 받아 둔 새 화면 묶음이 있으면 그걸, 없으면 앱에 든 화면(app.html)을 연다.
+(function () {
+  var BUILTIN = 301, APK = 9, ls = window.localStorage;
+  try { ls.setItem('sl_apk', String(APK)); ls.setItem('sl_builtin', String(BUILTIN)); } catch (e) { }
+  var c = null;
+  try { c = JSON.parse(ls.getItem('sl_web') || 'null'); } catch (e) { }
+  var tries = +(ls.getItem('sl_try') || 0);
+  if (c && (c.v <= BUILTIN || (c.minApk || 0) > APK || tries >= 2 || !c.html)) { try { ls.removeItem('sl_web'); ls.setItem('sl_try', '0'); } catch (e) { } c = null; }
+  if (!c) { location.replace('app.html' + location.search + location.hash); return; }
+  try { ls.setItem('sl_try', String(tries + 1)); } catch (e) { }
+  window.addEventListener('DOMContentLoaded', function () { setTimeout(function () { document.open(); document.write(c.html); document.close(); }, 0); });
+})();
+</script></head><body></body></html>
