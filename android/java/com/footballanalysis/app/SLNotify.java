@@ -148,6 +148,7 @@ public final class SLNotify {
     /** {state: pre|in|post, h, a, d} */
     static String[] status(JSONObject g) throws Exception {
         String url = g.optString("url");
+        if (url.startsWith(SLProxy.JL)) return SLJl.status(get(url));
         JSONObject j = new JSONObject(get(url));
         if (url.contains("daum.net")) {
             JSONObject d = j.getJSONObject("document");

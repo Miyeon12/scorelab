@@ -28,11 +28,12 @@ const LiveX = (() => {
         <div class="lgd" style="margin:6px 2px 0"><span><i style="background:${HC}"></i>${esc(ko(f.teams.home))} (홈)</span><span><i style="background:${AC}"></i>${esc(ko(f.teams.away))} (원정)</span></div>
         <div class="trk-now"></div><div class="trk-wp"></div><div class="trk-extra"></div>
         <details class="trk-feed-box" open><summary class="sub">문자중계</summary><div class="trk-feed"></div></details>
-        <p class="sub trk-note">ESPN 기록 기준이라 TV보다 10~30초 늦을 수 있어요. 선수 이름과 문자중계는 ESPN 영어 표기 그대로예요.</p>`;
+        <p class="sub trk-note">${x.src === 'jl' ? `J리그 공식 기록 기준이라 TV보다 조금 늦을 수 있어요. 일본 선수 이름은 발음대로 옮긴 표기예요. <a href="${esc(x.link)}" target="_blank" rel="noopener">공식 문자중계 보기 ↗</a>` : 'ESPN 기록 기준이라 TV보다 10~30초 늦을 수 있어요. 선수 이름과 문자중계는 ESPN 영어 표기 그대로예요.'}</p>`;
       nodes.set(fid, st);
       if (nodes.size > 4) nodes.delete(nodes.keys().next().value);
     }
     const done = /post/.test(x.st?.type?.state || '') || f.fixture.status.short === 'FT';
+    if (x.src === 'jl') st.el.querySelector('.trk-feed-box summary').textContent = '주요 기록';
     st.el.querySelector('h2').firstChild.textContent = done ? '중계 기록 ' : '실시간 중계 ';
     st.el.querySelector('.lv-at').textContent = done ? '' : hhmmss(x.at) + ' 기준';
     try {

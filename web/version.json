@@ -1,22 +1,23 @@
 {
-  "v": 340,
-  "name": "3.4.0",
+  "v": 350,
+  "name": "3.5.0",
   "minApk": 9,
   "entry": "app.html",
   "scripts": [
     "model.js",
     "api.js",
     "teams.js",
+    "jleague.js",
     "live.js",
     "livex.js",
     "update.js",
     "app.js"
   ],
-  "notes": "천황배(일본 FA컵) 추가",
+  "notes": "천황배 실시간 점수·중계 (새 앱 3.3 설치 후)",
   "apk": {
-    "vc": 10,
-    "name": "3.2",
+    "vc": 11,
+    "name": "3.3",
     "url": "https://github.com/Miyeon12/scorelab/raw/main/releases/ScoreLab.apk",
-    "notes": "경기 시작·득점·종료 알림이 생겨요. 지금 앱 위에 덮어 설치하면 기록은 그대로예요."
+    "notes": "천황배 실시간 점수·중계·알림이 돼요. 지금 앱 위에 덮어 설치하면 기록은 그대로예요."
   }
 }

@@ -994,6 +994,28 @@
     move-result-object v0
 
     .line 151
+    const-string v1, "https://www.jleague.jp/match/"
+
+    invoke-virtual {v0, v1}, Ljava/lang/String;->startsWith(Ljava/lang/String;)Z
+
+    move-result v1
+
+    if-eqz v1, :cond_1c
+
+    invoke-static {v0}, Lcom/footballanalysis/app/SLNotify;->get(Ljava/lang/String;)Ljava/lang/String;
+
+    move-result-object v0
+
+    invoke-static {v0}, Lcom/footballanalysis/app/SLJl;->status(Ljava/lang/String;)[Ljava/lang/String;
+
+    move-result-object v0
+
+    .line 170
+    :goto_1b
+    return-object v0
+
+    .line 152
+    :cond_1c
     new-instance v3, Lorg/json/JSONObject;
 
     invoke-static {v0}, Lcom/footballanalysis/app/SLNotify;->get(Ljava/lang/String;)Ljava/lang/String;
@@ -1002,23 +1024,23 @@
 
     invoke-direct {v3, v1}, Lorg/json/JSONObject;-><init>(Ljava/lang/String;)V
 
-    .line 152
+    .line 153
     const-string v1, "daum.net"
 
     invoke-virtual {v0, v1}, Ljava/lang/String;->contains(Ljava/lang/CharSequence;)Z
 
     move-result v0
 
-    if-eqz v0, :cond_bb
+    if-eqz v0, :cond_cc
 
-    .line 153
+    .line 154
     const-string v0, "document"
 
     invoke-virtual {v3, v0}, Lorg/json/JSONObject;->getJSONObject(Ljava/lang/String;)Lorg/json/JSONObject;
 
     move-result-object v2
 
-    .line 154
+    .line 155
     const-string v0, "gameStatus"
 
     const-string v1, ""
@@ -1031,19 +1053,19 @@
 
     move-result-object v0
 
-    .line 155
+    .line 156
     const-string v1, "CANCEL"
 
     invoke-virtual {v0, v1}, Ljava/lang/String;->contains(Ljava/lang/CharSequence;)Z
 
     move-result v1
 
-    if-eqz v1, :cond_70
+    if-eqz v1, :cond_81
 
     const-string v0, "cancel"
 
-    .line 156
-    :goto_38
+    .line 157
+    :goto_49
     const-string v1, "home"
 
     invoke-virtual {v2, v1}, Lorg/json/JSONObject;->optJSONObject(Ljava/lang/String;)Lorg/json/JSONObject;
@@ -1056,12 +1078,12 @@
 
     move-result-object v5
 
-    .line 157
+    .line 158
     new-array v1, v13, [Ljava/lang/String;
 
     aput-object v0, v1, v4
 
-    if-eqz v3, :cond_52
+    if-eqz v3, :cond_63
 
     const-string v0, "result"
 
@@ -1069,15 +1091,15 @@
 
     move-result v0
 
-    if-eqz v0, :cond_a9
+    if-eqz v0, :cond_ba
 
-    :cond_52
+    :cond_63
     const-string v0, ""
 
-    :goto_54
+    :goto_65
     aput-object v0, v1, v10
 
-    if-eqz v5, :cond_60
+    if-eqz v5, :cond_71
 
     const-string v0, "result"
 
@@ -1085,12 +1107,12 @@
 
     move-result v0
 
-    if-eqz v0, :cond_b2
+    if-eqz v0, :cond_c3
 
-    :cond_60
+    :cond_71
     const-string v0, ""
 
-    :goto_62
+    :goto_73
     aput-object v0, v1, v11
 
     const-string v0, "periodType"
@@ -1105,19 +1127,17 @@
 
     move-object v0, v1
 
-    .line 169
-    :goto_6f
-    return-object v0
+    goto :goto_1b
 
-    .line 155
-    :cond_70
+    .line 156
+    :cond_81
     const-string v1, "END"
 
     invoke-virtual {v0, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
 
     move-result v1
 
-    if-nez v1, :cond_80
+    if-nez v1, :cond_91
 
     const-string v1, "FINAL"
 
@@ -1125,21 +1145,21 @@
 
     move-result v1
 
-    if-eqz v1, :cond_83
+    if-eqz v1, :cond_94
 
-    :cond_80
+    :cond_91
     const-string v0, "post"
 
-    goto :goto_38
+    goto :goto_49
 
-    :cond_83
+    :cond_94
     const-string v1, ""
 
     invoke-virtual {v0, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
 
     move-result v1
 
-    if-nez v1, :cond_a3
+    if-nez v1, :cond_b4
 
     const-string v1, "BEFORE"
 
@@ -1147,7 +1167,7 @@
 
     move-result v1
 
-    if-nez v1, :cond_a3
+    if-nez v1, :cond_b4
 
     const-string v1, "READY"
 
@@ -1155,7 +1175,7 @@
 
     move-result v1
 
-    if-nez v1, :cond_a3
+    if-nez v1, :cond_b4
 
     const-string v1, "POSTPONE"
 
@@ -1163,20 +1183,20 @@
 
     move-result v0
 
-    if-eqz v0, :cond_a6
+    if-eqz v0, :cond_b7
 
-    :cond_a3
+    :cond_b4
     const-string v0, "pre"
 
-    goto :goto_38
+    goto :goto_49
 
-    :cond_a6
+    :cond_b7
     const-string v0, "in"
 
-    goto :goto_38
+    goto :goto_49
 
-    .line 157
-    :cond_a9
+    .line 158
+    :cond_ba
     const-string v0, "result"
 
     const-string v4, ""
@@ -1185,9 +1205,9 @@
 
     move-result-object v0
 
-    goto :goto_54
+    goto :goto_65
 
-    :cond_b2
+    :cond_c3
     const-string v0, "result"
 
     const-string v3, ""
@@ -1196,75 +1216,75 @@
 
     move-result-object v0
 
-    goto :goto_62
+    goto :goto_73
 
-    .line 159
-    :cond_bb
+    .line 160
+    :cond_cc
     const-string v0, "status"
 
     invoke-virtual {v3, v0}, Lorg/json/JSONObject;->optJSONObject(Ljava/lang/String;)Lorg/json/JSONObject;
 
     move-result-object v0
 
-    .line 160
-    if-nez v0, :cond_103
+    .line 161
+    if-nez v0, :cond_114
 
     const/4 v0, 0x0
 
     move-object v6, v0
 
-    .line 161
-    :goto_c5
-    if-nez v6, :cond_10b
+    .line 162
+    :goto_d6
+    if-nez v6, :cond_11c
 
     const-string v0, "pre"
 
-    .line 162
-    :goto_c9
+    .line 163
+    :goto_da
     const-string v2, ""
 
     const-string v1, ""
 
-    .line 163
+    .line 164
     const-string v5, "competitions"
 
     invoke-virtual {v3, v5}, Lorg/json/JSONObject;->optJSONArray(Ljava/lang/String;)Lorg/json/JSONArray;
 
     move-result-object v3
 
-    .line 164
-    if-eqz v3, :cond_db
+    .line 165
+    if-eqz v3, :cond_ec
 
     invoke-virtual {v3}, Lorg/json/JSONArray;->length()I
 
     move-result v5
 
-    if-nez v5, :cond_114
+    if-nez v5, :cond_125
 
-    :cond_db
+    :cond_ec
     const/4 v3, 0x0
 
     move-object v5, v3
 
-    .line 165
-    :goto_dd
-    if-eqz v5, :cond_129
+    .line 166
+    :goto_ee
+    if-eqz v5, :cond_13a
 
     move v3, v4
 
-    :goto_e0
+    :goto_f1
     invoke-virtual {v5}, Lorg/json/JSONArray;->length()I
 
     move-result v7
 
-    if-ge v3, v7, :cond_129
+    if-ge v3, v7, :cond_13a
 
-    .line 166
+    .line 167
     invoke-virtual {v5, v3}, Lorg/json/JSONArray;->getJSONObject(I)Lorg/json/JSONObject;
 
     move-result-object v7
 
-    .line 167
+    .line 168
     const-string v8, "home"
 
     const-string v9, "homeAway"
@@ -1277,7 +1297,7 @@
 
     move-result v8
 
-    if-eqz v8, :cond_120
+    if-eqz v8, :cond_131
 
     const-string v2, "score"
 
@@ -1287,14 +1307,14 @@
 
     move-result-object v2
 
-    .line 165
-    :goto_100
+    .line 166
+    :goto_111
     add-int/lit8 v3, v3, 0x1
 
-    goto :goto_e0
+    goto :goto_f1
 
-    .line 160
-    :cond_103
+    .line 161
+    :cond_114
     const-string v1, "type"
 
     invoke-virtual {v0, v1}, Lorg/json/JSONObject;->optJSONObject(Ljava/lang/String;)Lorg/json/JSONObject;
@@ -1303,10 +1323,10 @@
 
     move-object v6, v0
 
-    goto :goto_c5
+    goto :goto_d6
 
-    .line 161
-    :cond_10b
+    .line 162
+    :cond_11c
     const-string v0, "state"
 
     const-string v1, "pre"
@@ -1315,10 +1335,10 @@
 
     move-result-object v0
 
-    goto :goto_c9
+    goto :goto_da
 
-    .line 164
-    :cond_114
+    .line 165
+    :cond_125
     invoke-virtual {v3, v4}, Lorg/json/JSONArray;->getJSONObject(I)Lorg/json/JSONObject;
 
     move-result-object v3
@@ -1331,10 +1351,10 @@
 
     move-object v5, v3
 
-    goto :goto_dd
+    goto :goto_ee
 
-    .line 167
-    :cond_120
+    .line 168
+    :cond_131
     const-string v1, "score"
 
     const-string v8, ""
@@ -1343,10 +1363,10 @@
 
     move-result-object v1
 
-    goto :goto_100
+    goto :goto_111
 
-    .line 169
-    :cond_129
+    .line 170
+    :cond_13a
     new-array v3, v13, [Ljava/lang/String;
 
     aput-object v0, v3, v4
@@ -1355,18 +1375,18 @@
 
     aput-object v1, v3, v11
 
-    if-nez v6, :cond_13a
+    if-nez v6, :cond_14b
 
     const-string v0, ""
 
-    :goto_135
+    :goto_146
     aput-object v0, v3, v12
 
     move-object v0, v3
 
-    goto/16 :goto_6f
+    goto/16 :goto_1b
 
-    :cond_13a
+    :cond_14b
     const-string v0, "shortDetail"
 
     const-string v1, ""
@@ -1375,24 +1395,24 @@
 
     move-result-object v0
 
-    goto :goto_135
+    goto :goto_146
 .end method
 
 .method static tick(Landroid/content/Context;)V
     .registers 31
 
     .prologue
-    .line 173
+    .line 174
     invoke-static/range {p0 .. p0}, Lcom/footballanalysis/app/SLNotify;->watch(Landroid/content/Context;)Lorg/json/JSONArray;
 
     move-result-object v12
 
-    .line 174
+    .line 175
     invoke-static/range {p0 .. p0}, Lcom/footballanalysis/app/SLNotify;->opts(Landroid/content/Context;)Lorg/json/JSONObject;
 
     move-result-object v13
 
-    .line 175
+    .line 176
     const-string v2, "on"
 
     const/4 v3, 0x1
@@ -1409,11 +1429,11 @@
 
     invoke-static {v0, v2, v3}, Lcom/footballanalysis/app/SLNotify;->wakeAt(Landroid/content/Context;J)V
 
-    .line 228
+    .line 229
     :goto_18
     return-void
 
-    .line 176
+    .line 177
     :cond_19
     invoke-static {}, Ljava/lang/System;->currentTimeMillis()J
 
@@ -1423,7 +1443,7 @@
 
     div-long v14, v2, v4
 
-    .line 177
+    .line 178
     const-string v2, "before"
 
     const/16 v3, 0xa
@@ -1432,22 +1452,22 @@
 
     move-result v16
 
-    .line 178
+    .line 179
     invoke-static/range {p0 .. p0}, Lcom/footballanalysis/app/SLNotify;->prefs(Landroid/content/Context;)Landroid/content/SharedPreferences;
 
     move-result-object v17
 
-    .line 179
+    .line 180
     invoke-interface/range {v17 .. v17}, Landroid/content/SharedPreferences;->edit()Landroid/content/SharedPreferences$Editor;
 
     move-result-object v18
 
-    .line 180
+    .line 181
     invoke-static {}, Ljava/lang/System;->currentTimeMillis()J
 
     move-result-wide v20
 
-    .line 181
+    .line 182
     const/4 v2, 0x0
 
     move v8, v2
@@ -1459,7 +1479,7 @@
 
     if-ge v8, v2, :cond_4a
 
-    .line 182
+    .line 183
     invoke-static {}, Ljava/lang/System;->currentTimeMillis()J
 
     move-result-wide v2
@@ -1472,25 +1492,25 @@
 
     if-lez v2, :cond_51
 
-    .line 226
+    .line 227
     :cond_4a
     invoke-interface/range {v18 .. v18}, Landroid/content/SharedPreferences$Editor;->apply()V
 
-    .line 227
+    .line 228
     invoke-static/range {p0 .. p0}, Lcom/footballanalysis/app/SLNotify;->reschedule(Landroid/content/Context;)V
 
     goto :goto_18
 
-    .line 183
+    .line 184
     :cond_51
     invoke-virtual {v12, v8}, Lorg/json/JSONArray;->optJSONObject(I)Lorg/json/JSONObject;
 
     move-result-object v9
 
-    .line 184
+    .line 185
     if-nez v9, :cond_5b
 
-    .line 181
+    .line 182
     :cond_57
     :goto_57
     add-int/lit8 v2, v8, 0x1
@@ -1499,7 +1519,7 @@
 
     goto :goto_37
 
-    .line 185
+    .line 186
     :cond_5b
     const-string v2, "id"
 
@@ -1531,7 +1551,7 @@
 
     move-result-object v7
 
-    .line 186
+    .line 187
     const-string v2, "sp"
 
     const-string v3, "soccer"
@@ -1540,14 +1560,14 @@
 
     move-result-object v23
 
-    .line 187
+    .line 188
     const-string v2, "ts"
 
     invoke-virtual {v9, v2}, Lorg/json/JSONObject;->optLong(Ljava/lang/String;)J
 
     move-result-wide v24
 
-    .line 188
+    .line 189
     invoke-virtual/range {v19 .. v19}, Ljava/lang/String;->hashCode()I
 
     move-result v2
@@ -1566,7 +1586,7 @@
 
     add-int/lit16 v4, v2, 0x3e8
 
-    .line 189
+    .line 190
     new-instance v2, Ljava/lang/StringBuilder;
 
     invoke-direct {v2}, Ljava/lang/StringBuilder;-><init>()V
@@ -1605,7 +1625,7 @@
 
     if-gtz v2, :cond_57
 
-    .line 190
+    .line 191
     if-lez v16, :cond_192
 
     new-instance v2, Ljava/lang/StringBuilder;
@@ -1664,7 +1684,7 @@
 
     if-gez v2, :cond_192
 
-    .line 191
+    .line 192
     const-wide/16 v2, 0x0
 
     sub-long v26, v24, v14
@@ -1683,7 +1703,7 @@
 
     move-result-wide v26
 
-    .line 192
+    .line 193
     const-string v3, "sl_start"
 
     new-instance v2, Ljava/lang/StringBuilder;
@@ -1792,7 +1812,7 @@
 
     invoke-static/range {v2 .. v7}, Lcom/footballanalysis/app/SLNotify;->show(Landroid/content/Context;Ljava/lang/String;ILjava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
 
-    .line 193
+    .line 194
     new-instance v2, Ljava/lang/StringBuilder;
 
     invoke-direct {v2}, Ljava/lang/StringBuilder;-><init>()V
@@ -1819,7 +1839,7 @@
 
     invoke-interface {v0, v2, v3}, Landroid/content/SharedPreferences$Editor;->putBoolean(Ljava/lang/String;Z)Landroid/content/SharedPreferences$Editor;
 
-    .line 195
+    .line 196
     :cond_192
     const-wide/16 v2, 0xb4
 
@@ -1829,7 +1849,7 @@
 
     if-ltz v2, :cond_57
 
-    .line 197
+    .line 198
     :try_start_19a
     invoke-static {v9}, Lcom/footballanalysis/app/SLNotify;->status(Lorg/json/JSONObject;)[Ljava/lang/String;
     :try_end_19d
@@ -1837,7 +1857,7 @@
 
     move-result-object v26
 
-    .line 198
+    .line 199
     const/4 v2, 0x0
 
     aget-object v2, v26, v2
@@ -1878,7 +1898,7 @@
 
     goto/16 :goto_57
 
-    .line 192
+    .line 193
     :cond_1c6
     const-string v2, "\uc9c0\uae08 \uc2dc\uc791"
 
@@ -1889,7 +1909,7 @@
 
     goto :goto_16a
 
-    .line 199
+    .line 200
     :cond_1cc
     new-instance v2, Ljava/lang/StringBuilder;
 
@@ -1927,7 +1947,7 @@
 
     if-lez v2, :cond_25d
 
-    .line 200
+    .line 201
     new-instance v2, Ljava/lang/StringBuilder;
 
     invoke-direct {v2}, Ljava/lang/StringBuilder;-><init>()V
@@ -1996,7 +2016,7 @@
 
     invoke-interface {v0, v2, v3}, Landroid/content/SharedPreferences$Editor;->putString(Ljava/lang/String;Ljava/lang/String;)Landroid/content/SharedPreferences$Editor;
 
-    .line 201
+    .line 202
     const/4 v2, 0x0
 
     aget-object v2, v26, v2
@@ -2037,7 +2057,7 @@
 
     goto/16 :goto_57
 
-    .line 204
+    .line 205
     :cond_25d
     new-instance v2, Ljava/lang/StringBuilder;
 
@@ -2067,7 +2087,7 @@
 
     move-result-object v2
 
-    .line 205
+    .line 206
     const-string v3, "\\|"
 
     const/4 v5, -0x1
@@ -2076,7 +2096,7 @@
 
     move-result-object v3
 
-    .line 206
+    .line 207
     array-length v2, v3
 
     if-lez v2, :cond_3b1
@@ -2109,7 +2129,7 @@
 
     aget-object v3, v3, v5
 
-    .line 207
+    .line 208
     :goto_296
     new-instance v5, Ljava/lang/StringBuilder;
 
@@ -2161,7 +2181,7 @@
 
     move-result-object v24
 
-    .line 208
+    .line 209
     const-string v5, "basketball"
 
     move-object/from16 v0, v23
@@ -2170,7 +2190,7 @@
 
     move-result v5
 
-    .line 209
+    .line 210
     const/4 v6, 0x0
 
     aget-object v6, v26, v6
@@ -2205,7 +2225,7 @@
 
     if-eqz v6, :cond_3be
 
-    .line 210
+    .line 211
     const-string v3, "sl_live"
 
     new-instance v2, Ljava/lang/StringBuilder;
@@ -2242,7 +2262,7 @@
 
     invoke-static/range {v2 .. v7}, Lcom/footballanalysis/app/SLNotify;->show(Landroid/content/Context;Ljava/lang/String;ILjava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
 
-    .line 220
+    .line 221
     :cond_316
     :goto_316
     const/4 v2, 0x0
@@ -2265,7 +2285,7 @@
 
     if-nez v2, :cond_36b
 
-    .line 221
+    .line 222
     const-string v2, "end"
 
     const/4 v3, 0x1
@@ -2304,7 +2324,7 @@
 
     invoke-static/range {v2 .. v7}, Lcom/footballanalysis/app/SLNotify;->show(Landroid/content/Context;Ljava/lang/String;ILjava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
 
-    .line 222
+    .line 223
     :cond_350
     new-instance v2, Ljava/lang/StringBuilder;
 
@@ -2332,7 +2352,7 @@
 
     invoke-interface {v0, v2, v3}, Landroid/content/SharedPreferences$Editor;->putBoolean(Ljava/lang/String;Z)Landroid/content/SharedPreferences$Editor;
 
-    .line 224
+    .line 225
     :cond_36b
     new-instance v2, Ljava/lang/StringBuilder;
 
@@ -2404,7 +2424,7 @@
 
     goto/16 :goto_57
 
-    .line 206
+    .line 207
     :cond_3b1
     const-string v2, "pre"
 
@@ -2422,7 +2442,7 @@
 
     goto/16 :goto_296
 
-    .line 211
+    .line 212
     :cond_3be
     const/4 v6, 0x0
 
@@ -2528,10 +2548,10 @@
 
     if-lez v5, :cond_316
 
-    .line 212
+    .line 213
     const-string v5, ""
 
-    .line 214
+    .line 215
     const/4 v6, 0x1
 
     :try_start_426
@@ -2577,14 +2597,14 @@
 
     sub-int v3, v6, v3
 
-    .line 215
+    .line 216
     if-lez v2, :cond_4d3
 
     if-gtz v3, :cond_4d3
 
     move-object v2, v10
 
-    .line 217
+    .line 218
     :goto_450
     const-string v3, "volleyball"
 
@@ -2600,7 +2620,7 @@
 
     move-object v5, v3
 
-    .line 218
+    .line 219
     :goto_45d
     const-string v3, "sl_live"
 
@@ -2710,7 +2730,7 @@
 
     goto/16 :goto_316
 
-    .line 214
+    .line 215
     :cond_4cb
     :try_start_4cb
     const-string v2, "0"
@@ -2722,7 +2742,7 @@
 
     goto/16 :goto_445
 
-    .line 215
+    .line 216
     :cond_4d3
     if-lez v3, :cond_4da
 
@@ -2739,7 +2759,7 @@
 
     goto/16 :goto_450
 
-    .line 216
+    .line 217
     :catch_4de
     move-exception v2
 
@@ -2747,7 +2767,7 @@
 
     goto/16 :goto_450
 
-    .line 217
+    .line 218
     :cond_4e2
     const-string v3, "baseball"
 
@@ -2772,7 +2792,7 @@
 
     goto/16 :goto_45d
 
-    .line 218
+    .line 219
     :cond_4f6
     const-string v2, ""
 
@@ -2783,7 +2803,7 @@
 
     goto :goto_4bc
 
-    .line 197
+    .line 198
     :catch_4fc
     move-exception v2
 

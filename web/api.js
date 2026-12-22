@@ -40,7 +40,7 @@ const Api = (() => {
     3001: ['vl', 'volleyball', 'volleyball'], 3002: ['wvl', 'volleyball', 'volleyball'] };
   const DMAPI = 'https://sports.daum.net/api/arms/SPORTS_SCHEDULE';
   const sportOf = lid => NV[lid] ? NV[lid][2] : (PATH[lid] || 'soccer/').split('/')[0];
-  // ESPN·다음에 없는 대회: TheSportsDB 무료 API (라운드별 조회, 분당 30회 제한, 실시간 점수는 없음). base = 팀 전력을 빌려 올 리그
+  // ESPN·다음에 없는 대회: TheSportsDB 무료 API (라운드별 조회, 분당 30회 제한, 실시간 점수는 없어서 J리그 공식 페이지로 채움 → jleague.js). base = 팀 전력을 빌려 올 리그
   const TS = { 102: { id: 5637, base: 98, rounds: [1, 2, 3, 16, 0, 125, 150, 200] } };
   const has = lid => !!(PATH[lid] || NV[lid] || TS[lid]);
   const LID = Object.fromEntries(Object.entries(PATH).filter(([, v]) => v.startsWith('soccer/')).map(([k, v]) => [v.split('/')[1], +k]));
@@ -378,7 +378,7 @@ const Api = (() => {
     const ev = (await Promise.all(TS[lid].rounds.map(r => tsRound(lid, season, r)))).flat().filter(e => !seen.has(e.id) && seen.add(e.id) && tsAt(e));
     const perDay = {}; ev.forEach(e => { if (!e.r) { const k = ymd(new Date(tsAt(e))); perDay[k] = (perDay[k] || 0) + 1; } });
     const RN = { 1: '1회전', 2: '2회전', 3: '3회전', 16: '16강', 125: '8강', 150: '4강', 200: '결승' };
-    return ev.map(e => {
+    const list = ev.map(e => {
       const at = tsAt(e), id = 8e12 + e.id, on = live.has(e.st), started = on || Model.FIN.has(e.st), min = Math.max(1, Math.round((Date.now() - at) / 6e4));
       remember(id, lid);
       const num = v => started && v != null && v !== '' ? +v : null, gh = num(e.gh), ga = num(e.ga);
@@ -388,8 +388,98 @@ const Api = (() => {
         league: { id: lid, name: '', season: +String(season).slice(0, 4), round: RN[e.r] || { 4: '8강', 2: '4강', 1: '결승' }[perDay[ymd(new Date(at))]] || '' },
         teams: { home: h, away: a }, goals: { home: gh, away: ga }, events: [] };
     });
+    if (window.JL && JL.on()) { try { await jlMerge(list); } catch { } }
+    return list;
   }
-  // 오늘 천황배 경기 (목록 자동 갱신용: 실시간 상태 없이 바로 종료로 바뀜)
+  // ───── 천황배 실시간 (J리그 공식) : 경기 번호 찾기 → 점수 덧씌우기 ─────
+  const jlMap = () => Store.get('c:jl:map') || {}, jlSave = m => Store.set('c:jl:map', m);
+  let jlTry = 0;
+  const jlFin = st => /^(FT|AET|PEN|CANC|ABD)$/.test(st);
+  function jlPut(f, s) { // s = {st, el, gh, ga, pk}
+    f.fixture.status = { ...f.fixture.status, short: s.st, elapsed: s.el, detail: '' };
+    f.goals = { home: s.gh, away: s.ga }; f.pk = s.pk || null;
+    const w = s.pk ? s.pk[0] - s.pk[1] : s.gh - s.ga, done = jlFin(s.st) && w;
+    f.teams.home.winner = done ? w > 0 : null; f.teams.away.winner = done ? w < 0 : null;
+    return f;
+  }
+  // 공식 경기 번호: 일정표에 있는 번호, 없으면 날짜+순번(01~08)을 차례로 확인. 팀 이름이 둘 다 맞아야 인정
+  async function jlFind(fs, deep) {
+    const m = jlMap(), names = m.n || (m.n = {}), left = fs.filter(f => !m[f.fixture.id]);
+    if (!left.length) return m;
+    const rows = deep ? new Map() : await JL.list(6e5);
+    for (const d of new Set(left.map(f => ymd(new Date(f.fixture.timestamp * 1000))))) {
+      const day = left.filter(f => ymd(new Date(f.fixture.timestamp * 1000)) === d), md = d.slice(5).replace('-', ''), Y = f => f.league.season;
+      let cand = [...rows.keys()].filter(k => k.slice(5, 9) === md);
+      if (!cand.length && deep) cand = Array.from({ length: 8 }, (_, i) => `${Y(day[0])}/${md}0${i + 1}`);
+      for (const c of cand) {
+        if (!names[c]) { const x = await JL.detail(c, 6e4).catch(() => undefined); if (x === null) break; if (!x) continue; names[c] = [x.h, x.a]; }
+        const [h, a] = names[c].map(n => Teams.ko({ name: n }));
+        const f = day.find(q => Teams.ko(q.teams.home) === h && Teams.ko(q.teams.away) === a);
+        if (f) m[f.fixture.id] = c;
+        if (day.every(q => m[q.fixture.id])) break;
+      }
+    }
+    jlSave(m);
+    return m;
+  }
+  async function jlMerge(list) {
+    const now = Date.now(), ms = f => f.fixture.timestamp * 1000;
+    const soon = list.filter(f => f.fixture.status.short === 'NS' && ms(f) > now - 5 * 36e5 && ms(f) < now + 8 * 864e5);
+    let m = jlMap();
+    const fin = Store.get('c:jl:fin') || {};
+    if (soon.some(f => !m[f.fixture.id]) && now - jlTry > 9e5) {
+      jlTry = now;
+      const near = soon.filter(f => ms(f) < now + 36e5), job = (async () => { try { await jlFind(soon); if (near.some(f => !jlMap()[f.fixture.id])) await jlFind(near, true); } catch { } })();
+      if (near.length) { await job; m = jlMap(); } // 곧 시작하는 경기가 없으면 화면을 기다리게 하지 않고 뒤에서 찾기
+    }
+    const act = soon.filter(f => m[f.fixture.id] && ms(f) < now + 5 * 6e4 && !fin[f.fixture.id]);
+    if (act.length) {
+      const rows = await JL.list().catch(() => new Map());
+      await Promise.all(act.map(async f => {
+        const x = rows.get(m[f.fixture.id]);
+        let s = x ? JL.rowState(x, ms(f)) : null;
+        if (!s) s = await JL.detail(m[f.fixture.id], 55e3).catch(() => null); // 일정표에 없거나 점수가 비면 경기 페이지로
+        if (!s || s.st === 'NS') return;
+        jlPut(f, s);
+        if (jlFin(s.st)) fin[f.fixture.id] = { st: s.st, el: s.el, gh: s.gh, ga: s.ga, pk: s.pk };
+      }));
+      Store.set('c:jl:fin', fin);
+    }
+    list.forEach(f => { const s = fin[f.fixture.id]; if (s && (f.fixture.status.short === 'NS' || (s.gh === f.goals.home && s.ga === f.goals.away))) jlPut(f, s); });
+  }
+  // 천황배 상세 중계 (LiveX 축구 화면이 읽는 모양으로)
+  async function jlLive(id) {
+    if (!window.JL || !JL.on()) return null;
+    const f = (await tsGames(fl[id])).find(q => q.fixture.id === +id);
+    if (!f) return null;
+    let m = jlMap();
+    if (!m[id]) m = await jlFind([f], true);
+    if (!m[id]) return null;
+    const over = jlFin(f.fixture.status.short);
+    let d = await JL.detail(m[id], over ? 6e5 : 25e3);
+    if (d && over && d.type !== 'post') d = await JL.detail(m[id], 25e3); // 끝났는데 경기 중에 받아 둔 화면이면 다시
+    if (!d) return null;
+    if (d.st !== 'NS' && !(over && d.type !== 'post')) jlPut(f, d);
+    const hid = String(f.teams.home.id), aid = String(f.teams.away.id), tid = s => s === 'home' ? hid : aid;
+    const kev = d.ev.map((e, i) => ({ id: `${i}-${e.k}-${e.min}`, type: { type: e.k, text: e.k }, clock: { displayValue: e.at }, team: { id: tid(e.side) }, scoringPlay: /goal/.test(e.k), athletesInvolved: [{ displayName: JL.name(e.p) }],
+      shortText: e.k === 'substitution' ? [e.p && `IN ${JL.name(e.p)}`, e.out && `OUT ${JL.name(e.out)}`].filter(Boolean).join(' · ') : JL.name(e.p) }));
+    f.events = details(kev);
+    const S = d.stats, SN = { Shots: 'totalShots', 'Shots on Target': 'shotsOnTarget', Possession: 'possessionPct', 'Corner kicks': 'wonCorners', Offsides: 'offsides', Fouls: 'foulsCommitted' };
+    const team = s => ({ team: { id: tid(s) }, statistics: Object.entries(SN).filter(([k]) => S[k]?.[s] != null && !(k === 'Fouls' && !+S[k].home && !+S[k].away)).map(([k, name]) => ({ name, displayValue: S[k][s] })) });
+    const roster = s => {
+      const xi = d.xi[s]; if (!xi) return null;
+      const cnt = p => xi.filter(q => q.pos === p).length, ev = d.ev.filter(e => e.side === s), mine = (e, q) => (!e.pos || e.pos === q.pos);
+      return { homeAway: s, team: { id: +tid(s) }, formation: [cnt('DF'), cnt('MF'), cnt('FW')].join('-'), roster: xi.map((q, i) => {
+        const off = ev.find(e => e.k === 'substitution' && e.out === q.n && mine(e, q));
+        const plays = ev.filter(e => e.k !== 'substitution' && e.p === q.n && mine(e, q)).map(e => ({ scoringPlay: e.k === 'goal', yellowCard: e.k === 'yellow-card', redCard: e.k === 'red-card' }));
+        if (off) plays.push({ substitution: true, clock: { displayValue: off.at } });
+        return { starter: true, formationPlace: i, jersey: q.no, athlete: { id: 0, displayName: JL.name(q.n), shortName: JL.short(q.n) }, position: { abbreviation: { GK: 'G', DF: 'D', MF: 'M', FW: 'F' }[q.pos] || q.pos }, subbedOut: !!off, plays };
+      }) };
+    };
+    return { f, x: { sp: 'soccer', src: 'jl', link: JL.url(m[id]), lid: f.league.id, at: Date.now(), hid, aid, hn: f.teams.home.name, an: f.teams.away.name,
+      st: { type: { state: over || jlFin(d.st) ? 'post' : d.st === 'NS' ? 'pre' : 'in', detail: '' } }, hls: [], als: [], plays: [], wp: [], box: { teams: [team('home'), team('away')] }, rosters: [roster('home'), roster('away')].filter(Boolean), kev, comm: [], situation: null } };
+  }
+  // 오늘 천황배 경기 (목록 자동 갱신용: 실시간을 못 받아도 끝난 결과는 반영)
   const tsToday = async lids => (await Promise.all((lids || []).filter(l => TS[l]).map(l => tsGames(l).catch(() => [])))).flat().filter(f => ymd(new Date(f.fixture.timestamp * 1000)) === today());
   // 같은 팀을 J1(ESPN) 순위표에서 이름으로 찾기 → 없으면 하부 리그 팀
   async function tsBase(lid, teamId) {
@@ -449,6 +539,7 @@ const Api = (() => {
   // 해외 리그 실시간 중계: ESPN 요약을 캐시 없이 받아서 중계 화면용으로 추림 (요약은 1MB 가까이라 저장하지 않음)
   async function espnLive(id) {
     const lid = fl[id];
+    if (TS[lid]) return jlLive(id);
     if (!PATH[lid] || NV[lid]) return null;
     let r;
     try { r = await fetch(`${SITE}${PATH[lid]}/summary?event=${id}&_=${Date.now()}`, { cache: 'no-store' }); } catch { throw new Error('인터넷 연결을 확인해 주세요.'); }
@@ -659,6 +750,7 @@ const Api = (() => {
   function notifyUrl(id) {
     const lid = fl[id];
     if (NV[lid]) return ng[id] ? `https://sports.daum.net/api/arms/SPORTS_GAME?gameId=${ng[id][0]}` : '';
+    if (TS[lid]) return window.JL && JL.on() && jlMap()[id] ? JL.url(jlMap()[id]) : '';
     return PATH[lid] ? `${SITE}${PATH[lid]}/scoreboard/${id}` : '';
   }
   // 천황배: 두 팀 모두 J1이면 J1 순위표로 전력 비교

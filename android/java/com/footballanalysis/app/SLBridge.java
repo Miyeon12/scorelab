@@ -15,7 +15,7 @@ public class SLBridge {
 
     public SLBridge(Activity a) { act = a; }
 
-    @JavascriptInterface public int version() { return 1; }
+    @JavascriptInterface public int version() { return 2; }
 
     @JavascriptInterface public boolean allowed() { return SLNotify.allowed(act); }
 

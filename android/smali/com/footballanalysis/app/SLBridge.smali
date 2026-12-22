@@ -306,7 +306,7 @@
 
     .prologue
     .line 18
-    const/4 v0, 0x1
+    const/4 v0, 0x2
 
     return v0
 .end method

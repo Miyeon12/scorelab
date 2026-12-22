@@ -416,6 +416,8 @@ const App = (() => {
   function liveClock(f) {
     const s = f.fixture.status, sp = spOf(f);
     if (s.short === 'HT') return sp === 'soccer' ? 'HT' : '하프';
+    if (s.short === 'P') return '승부차기' + (f.pk ? ` ${f.pk[0]}-${f.pk[1]}` : '');
+    if (s.short === 'BT') return s.elapsed > 100 ? '연장 하프' : '연장 대기';
     if (sp === 'basketball') return s.period ? `${s.period > 4 ? 'OT' + (s.period - 4 > 1 ? s.period - 4 : '') : s.period + 'Q'} ${s.clock || ''}`.trim() : 'LIVE';
     if (sp === 'volleyball') return s.period ? `${s.period}세트${s.pts ? ` ${s.pts[0]}:${s.pts[1]}` : ''}` : 'LIVE';
     if (sp === 'baseball') return s.period ? `${s.period}회${/bot|bottom|end/i.test(s.detail) ? '말' : '초'}` : 'LIVE';
@@ -1045,7 +1047,14 @@ const App = (() => {
           if (changed) render(true); else liveRefresh();
           stamp();
         }
-      } else if (Api.isTs(f.fixture.id)) { // 천황배: 1분에 한 번 결과만 확인
+      } else if (Api.isTs(f.fixture.id)) { // 천황배: 새 앱이면 J리그 공식 실시간, 아니면 1분에 한 번 결과만 확인
+        const x = isFin(f) || f.fixture.timestamp > t + 120 ? null : await Api.espnLive(f.fixture.id).catch(() => null);
+        if (x && cur && cur.f.fixture.id === x.f.fixture.id) {
+          const changed = x.f.fixture.status.short !== f.fixture.status.short && (isFin(x.f) || f.fixture.status.short === 'NS') || (!cur.ex && x.x.rosters.length > 0);
+          cur.f = x.f; cur.ex = x.x; syncResults([x.f]);
+          if (changed) render(true); else liveRefresh();
+          stamp(); ticking = false; return;
+        }
         const r = isFin(f) || f.fixture.timestamp > t ? null : await Api.fixture(f.fixture.id);
         if (r && cur && cur.f.fixture.id === r.fixture.id && (r.fixture.status.short !== f.fixture.status.short || r.goals.home !== f.goals.home || r.goals.away !== f.goals.away)) { cur.f = r; syncResults([r]); render(true); stamp(); }
       } else if (isLive(f) || (f.fixture.status.short === 'NS' && f.fixture.timestamp < t)) {
@@ -1264,7 +1273,7 @@ const App = (() => {
     const { f, p } = cur;
     const lv = isLive(f), fin = isFin(f), gh = f.goals.home, ga = f.goals.away, probs = ctxNow();
     const sp = spOf(f), soc = sp === 'soccer';
-    const st = lv ? `LIVE ${f.fixture.status.short === 'HT' ? '하프타임' : liveClock(f)}` : fin ? '경기 종료' : `${md(f.fixture.timestamp)} ${hm(f.fixture.timestamp)} ${soc ? '킥오프' : '시작'}`;
+    const st = lv ? `LIVE ${f.fixture.status.short === 'HT' ? '하프타임' : liveClock(f)}` : fin ? '경기 종료' + (f.pk ? ` · 승부차기 ${f.pk[0]}-${f.pk[1]}` : f.fixture.status.short === 'AET' ? ' · 연장' : '') : `${md(f.fixture.timestamp)} ${hm(f.fixture.timestamp)} ${soc ? '킥오프' : '시작'}`;
     const h = f.teams.home, a = f.teams.away;
     const bigLogo = t => t.logo ? `<img src="${esc(t.logo)}" alt="" onerror="this.style.visibility='hidden'">` : `<span class="ini">${esc(tn(t)[0])}</span>`;
     const pre = lv ? ctxPre() : null;
@@ -1561,7 +1570,7 @@ const App = (() => {
       level = kor ? '모델 예측' : '배당 입력 전';
       title = fav[1] >= 0.55 ? `${fav[2]} 우세` : fav[1] >= (spOf(f) === 'soccer' ? 0.45 : 0.52) ? `${fav[2]} 약간 우세` : '접전';
       sub = `${H} ${pct(c.H)}${spOf(f) === 'soccer' ? ` · 무 ${pct(c.D)}` : ''} · ${A} ${pct(c.A)}${vol && p.top ? ` · 유력 세트 스코어 ${p.top[0].s}` : ''}. ${kor ? '이 리그는 자동 배당이 없어요. 배당 탭에 직접 넣으면 걸 만한지도 판단해요.' : '배당이 들어오면 걸 만한지까지 판단해요.'}`;
-      if (CUPS.has(f.league.id)) { level = '참고용'; sub = sub.replace('배당이 들어오면 걸 만한지까지 판단해요.', Api.isTs(f.fixture.id) ? '이 대회는 자동 배당이 없어요. 배당 탭에 베트맨 승무패를 넣고 ↻을 누르면 추천까지 해요. 실시간 점수는 없고, 결과는 끝난 뒤에 들어와요.' : '컵대회는 해외 배당이 들어오면 그 기준으로 다시 계산해서 추천해요.'); }
+      if (CUPS.has(f.league.id)) { level = '참고용'; sub = sub.replace('배당이 들어오면 걸 만한지까지 판단해요.', Api.isTs(f.fixture.id) ? '이 대회는 자동 배당이 없어요. 배당 탭에 베트맨 승무패를 넣고 ↻을 누르면 추천까지 해요. ' + (window.JL && JL.on() ? '점수는 J리그 공식 기록으로 실시간 반영돼요.' : '실시간 점수는 새 앱(3.3)을 설치하면 나와요.') : '컵대회는 해외 배당이 들어오면 그 기준으로 다시 계산해서 추천해요.'); }
     }
     if (live) { title = `${fav[2]} ${fav[1] >= 0.55 ? '우세' : fav[1] >= 0.45 ? '약간 우세' : '(접전)'}로 봤어요`; sub = `경기 시작 전 모델 ${pct(fav[1])}. 지금 상황은 위의 경기 중 분석을 보세요.`; level = '경기 전'; }
     const { R, K } = explain(side, c, opt);
