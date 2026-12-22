@@ -316,6 +316,45 @@ const App = (() => {
     return !!all[k];
   }
   const favGame = f => isFav(f.teams.home, f.league.id) || isFav(f.teams.away, f.league.id);
+
+  // ───── 경기 알림 (새 APK의 window.SLNative: 앱을 닫아도 폰이 직접 점수를 확인) ─────
+  const NAT = window.SLNative || null;
+  const nOpt = () => ({ on: true, favs: true, start: true, goal: true, end: true, before: 10, ...Store.get('nopt', {}) });
+  const bells = () => Store.get('bells', {});      // 직접 켠 경기
+  const autoW = () => Store.get('autoW', {});      // 내 팀 경기 (자동)
+  const muted = () => Store.get('nmute', {});      // 내 팀 경기 중 끈 것
+  function wEntry(f) {
+    const sp = spOf(f);
+    return { id: String(f.fixture.id), fid: String(f.fixture.id), ts: f.fixture.timestamp, h: tn(f.teams.home), a: tn(f.teams.away), lg: LKO[f.league.id] || '', lid: f.league.id, hid: f.teams.home.id, aid: f.teams.away.id, sp, url: Api.notifyUrl(f.fixture.id), poll: sp === 'basketball' ? 300 : 150 };
+  }
+  const bellOn = id => !!bells()[id] || (nOpt().favs && !!autoW()[id] && !muted()[id]);
+  function watchList() {
+    const old = nowS() - 6 * 3600, out = {};
+    Object.values(bells()).forEach(e => { if (e.ts > old && e.url) out[e.id] = e; });
+    if (nOpt().favs) { const m = muted(); Object.values(autoW()).forEach(e => { if (e.ts > old && e.url && !m[e.id] && !out[e.id]) out[e.id] = e; }); }
+    return Object.values(out).sort((x, y) => x.ts - y.ts).slice(0, 40);
+  }
+  function syncWatch() {
+    const old = nowS() - 6 * 3600;
+    [['bells', bells()], ['autoW', autoW()], ['nmute', muted()]].forEach(([k, m]) => { let ch = false; Object.keys(m).forEach(id => { if ((m[id].ts ?? m[id]) < old) { delete m[id]; ch = true; } }); if (ch) Store.set(k, m); });
+    if (NAT) try { NAT.setWatch(JSON.stringify(watchList()), JSON.stringify(nOpt())); } catch { }
+  }
+  function pruneAuto() { // 내 팀에서 뺀 팀 경기는 자동 알림에서도 뺌
+    const a = autoW(); Object.keys(a).forEach(id => { const e = a[id]; if (!isFav({ id: e.hid }, e.lid) && !isFav({ id: e.aid }, e.lid)) delete a[id]; });
+    Store.set('autoW', a); syncWatch();
+  }
+  function noteFixtures(list) { // 목록에서 본 내 팀 경기는 자동으로 알림 목록에
+    const a = autoW(); let ch = false;
+    (list || []).forEach(f => { if (favGame(f) && !isFin(f) && f.fixture.timestamp > nowS() - 3 * 3600) { const e = wEntry(f), o = a[e.id]; if (e.url && (!o || o.ts !== e.ts)) { a[e.id] = e; ch = true; } } });
+    if (ch) { Store.set('autoW', a); syncWatch(); }
+  }
+  async function scanFavs(force) { // 6시간마다 내 팀 경기 찾기 (오늘 ~ 3일 뒤)
+    const fv = Object.values(favs());
+    if (!NAT || !fv.length || (!force && Date.now() - Store.get('favScan', 0) < 6 * 3600e3)) return;
+    Store.set('favScan', Date.now());
+    const lids = [...new Set(fv.map(t => t.lid))];
+    for (let k = 0; k <= 3; k++) { try { noteFixtures(await Api.fixturesByDate(Api.ymd(new Date(Date.now() + k * 864e5)), false, lids)); } catch { } }
+  }
   function matchRow(f) {
     const st = f.fixture.status.short;
     const lv = isLive(f), fin = isFin(f);
@@ -437,6 +476,7 @@ const App = (() => {
       if (want !== S.sport || tab !== 'matches') return; // 그새 종목을 바꿨으면 버림
       mList = got;
       syncResults(mList);
+      noteFixtures(mList);
       drawMatches();
       warm(mList.filter(enabled));
       if (mDate === Api.today()) every(matchesTick);
@@ -820,6 +860,28 @@ const App = (() => {
   }
 
   // ───────── 설정 ─────────
+  function notifyCard() {
+    if (!NAT) return `<p class="sub" style="margin:0">경기 시작·득점·종료 알림은 <b>새 앱(3.2)</b>을 설치하면 쓸 수 있어요. 아래 <b>앱 정보</b>에서 받을 수 있어요. 지금 앱 위에 덮어서 설치하면 기록은 그대로예요.</p>`;
+    const o = nOpt(), ok = NAT.allowed(), w = watchList(), ck = (k, t) => `<label class="ck"><input type="checkbox" data-no="${k}" ${o[k] ? 'checked' : ''}> ${t}</label>`;
+    return `<div class="fl"><span>휴대폰 알림 권한</span><b class="${ok ? 'up' : 'dn'}">${ok ? '허용됨' : '꺼져 있어요'}</b></div>
+      ${ok ? '' : '<button class="btn" id="nreq" style="width:100%;margin:6px 0">알림 허용하기</button>'}
+      ${ck('on', '경기 알림 사용')}${ck('favs', '내 팀 경기는 자동으로 알림')}${ck('start', '경기 시작')}${ck('goal', '득점 (축구 골 · 야구 득점 · 배구 세트)')}${ck('end', '경기 종료와 최종 스코어')}
+      <div class="fl" style="align-items:center;padding-top:8px"><span>시작 전 알림</span><select id="nbefore" style="width:auto">${[0, 10, 30, 60].map(n => `<option value="${n}" ${o.before == n ? 'selected' : ''}>${n ? n + '분 전' : '안 받음'}</option>`).join('')}</select></div>
+      <div class="sub" style="margin:10px 0 4px">알림 받을 경기 ${w.length}개</div>
+      ${w.length ? `<div class="favl">${w.map(e => `<div class="fvi"><span class="lgi">${SPI[e.sp] || ''}</span><span>${esc(e.h)} vs ${esc(e.a)}<em>${md(e.ts)} ${hm(e.ts)} · ${esc(e.lg)}</em></span><button class="btn ghost" data-unbell="${esc(e.id)}" aria-label="알림 끄기">✕</button></div>`).join('')}</div>` : '<p class="sub" style="margin:0">경기 화면 위쪽 🔕를 누르거나 ☆로 내 팀을 정하면 여기에 생겨요.</p>'}
+      <div class="row" style="margin-top:10px"><button class="btn ghost" id="ntest">테스트 알림</button><button class="btn ghost" id="nset">휴대폰 알림 설정</button></div>
+      <p class="sub" style="margin:8px 0 0">앱을 닫아도 경기 중에는 2~3분마다 확인해요. 절전 모드에서는 몇 분 늦을 수 있어요. 농구는 점수가 계속 바뀌어서 시작과 종료만 알려요.</p>`;
+  }
+  function bindNotify() {
+    const c = $('#ncard'); if (!c || !NAT) return;
+    const re = () => { c.innerHTML = `<h2 class="ct">경기 알림</h2>${notifyCard()}`; bindNotify(); };
+    c.querySelectorAll('[data-no]').forEach(x => x.onchange = () => { Store.set('nopt', { ...nOpt(), [x.dataset.no]: x.checked }); syncWatch(); if (x.checked && !NAT.allowed()) NAT.request(); re(); });
+    const nb = $('#nbefore'); if (nb) nb.onchange = () => { Store.set('nopt', { ...nOpt(), before: +nb.value }); syncWatch(); };
+    const rq = $('#nreq'); if (rq) rq.onclick = () => NAT.request();
+    $('#ntest').onclick = () => { if (!NAT.allowed()) { NAT.request(); return; } NAT.test(); };
+    $('#nset').onclick = () => NAT.settings();
+    c.querySelectorAll('[data-unbell]').forEach(x => x.onclick = () => { const id = x.dataset.unbell, b = bells(), m = muted(), e = b[id] || autoW()[id]; delete b[id]; if (autoW()[id]) m[id] = e.ts; Store.set('bells', b); Store.set('nmute', m); syncWatch(); re(); });
+  }
   function settingsView() {
     const v = $('#view');
     v.innerHTML = `<div class="set">
@@ -828,6 +890,7 @@ const App = (() => {
         <div class="fl" style="align-items:center;padding-top:10px"><span>목록 갱신 간격</span><select id="refresh" style="width:auto">${[10, 15, 30, 60, 120, 300].map(n => `<option value="${n}" ${S.refresh == n ? 'selected' : ''}>${n < 120 ? n + '초' : n / 60 + '분'}</option>`).join('')}</select></div>
         <p class="sub" style="margin:8px 0 0">한국 리그 경기 화면은 문자중계를 5초마다 받아요. 앱이 화면에 없으면 멈춰요.</p>
       </div>
+      <div class="card" id="ncard"><h2 class="ct">경기 알림</h2>${notifyCard()}</div>
       <div class="card"><h2 class="ct">내 팀</h2>
         ${Object.entries(favs()).length ? `<div class="favl">${Object.entries(favs()).map(([k, t]) => `<div class="fvi">${t.logo ? `<img src="${esc(t.logo)}" alt="" onerror="this.style.visibility='hidden'">` : `<span class="lgi">${SPI[t.sp] || ''}</span>`}<span>${esc(t.name)}<em>${esc(LKO[t.lid] || '')}</em></span><button class="lnk" data-unfav="${esc(k)}">빼기</button></div>`).join('')}</div>` : ''}
         <p class="sub" style="margin:6px 0 0">경기 화면에서 팀 이름 옆 ☆을 누르면 추가돼요. 내 팀 경기는 경기 목록 맨 위에 모아서 보여요.</p>
@@ -853,7 +916,8 @@ const App = (() => {
       <p class="disc">스코어랩 · 통계로 확률을 추정하는 참고용 도구예요. 결과를 보장하지 않아요.</p></div>`;
     $('#rt').onchange = e => { S.realtime = e.target.checked; save(); usageLabel(); };
     $('#refresh').onchange = e => { S.refresh = +e.target.value; save(); };
-    v.querySelectorAll('[data-unfav]').forEach(b => b.onclick = () => { const all = favs(); delete all[b.dataset.unfav]; Store.set('favs', all); settingsView(); });
+    bindNotify();
+    v.querySelectorAll('[data-unfav]').forEach(b => b.onclick = () => { const all = favs(); delete all[b.dataset.unfav]; Store.set('favs', all); pruneAuto(); settingsView(); });
     v.querySelectorAll('[data-lg]').forEach(c => c.onchange = () => { const id = +c.dataset.lg; S.leagues = c.checked ? [...new Set([...S.leagues, id])] : S.leagues.filter(x => x !== id); save(); const d = c.closest('details'); const ls = d.querySelectorAll('[data-lg]'); d.querySelector('em').textContent = `${[...ls].filter(x => x.checked).length}/${ls.length} 켜짐`; });
     v.querySelectorAll('[data-diag]').forEach(b => b.onclick = async () => { const o = $('#diag'); o.textContent = '확인 중…'; o.textContent = navigator.userAgent.slice(-60) + '\n' + await Api.nvDiag(+b.dataset.diag); });
     $('#depth').onchange = e => { S.depth = +e.target.value; save(); };
@@ -1135,13 +1199,27 @@ const App = (() => {
     sheet.querySelectorAll('.pane').forEach(el => el.classList.toggle('on', el.dataset.p === cur.pane));
     sheet.querySelectorAll('[data-pane]').forEach(b => b.classList.toggle('on', b.dataset.pane === cur.pane));
   }
+  function setBell() { const b = $('#bell'); if (!b || !cur) return; const on = bellOn(String(cur.f.fixture.id)); b.classList.toggle('on', on); b.textContent = on ? '🔔' : '🔕'; }
   function bindHead() {
     $('#bk').onclick = () => history.back(); $('#rf').onclick = () => analyze(cur.f.fixture.id, true);
     sheet.querySelectorAll('[data-fav]').forEach(b => b.onclick = () => {
       const t = b.dataset.fav === 'h' ? cur.f.teams.home : cur.f.teams.away, on = toggleFav(t, cur.f);
       b.classList.toggle('on', on); b.textContent = on ? '★' : '☆';
-      toast(on ? `${tn(t)} · 내 팀에 추가 ⭐ 경기 목록 맨 위에 모아 보여요.` : `${tn(t)} · 내 팀에서 뺐어요.`);
+      toast(on ? `${tn(t)} · 내 팀에 추가 ⭐ 경기 목록 맨 위에 모아 보여요.${NAT && nOpt().favs ? ' 경기 알림도 자동으로 와요.' : ''}` : `${tn(t)} · 내 팀에서 뺐어요.`);
+      if (on && NAT) { noteFixtures([cur.f]); scanFavs(true); if (!NAT.allowed()) NAT.request(); }
+      if (!on) pruneAuto();
+      setBell();
     });
+    $('#bell').onclick = () => {
+      if (!NAT) { toast('경기 알림은 새 앱(3.2)을 설치하면 쓸 수 있어요. 설정 → 앱 정보에서 받을 수 있어요.'); return; }
+      const id = String(cur.f.fixture.id), b = bells(), m = muted(), was = bellOn(id);
+      if (was) { delete b[id]; if (autoW()[id]) m[id] = cur.f.fixture.timestamp; }
+      else { delete m[id]; b[id] = wEntry(cur.f); }
+      Store.set('bells', b); Store.set('nmute', m); syncWatch(); setBell();
+      if (!was && !NAT.allowed()) NAT.request();
+      const o = nOpt();
+      toast(was ? '이 경기 알림을 껐어요.' : isFin(cur.f) ? '이미 끝난 경기예요.' : `알림 켬 🔔 ${[o.before ? `시작 ${o.before}분 전` : '', o.start ? '시작' : '', o.goal ? '득점' : '', o.end ? '종료' : ''].filter(Boolean).join(' · ')} 때 알려 드려요.`);
+    };
   }
 
   function headHTML() {
@@ -1153,7 +1231,7 @@ const App = (() => {
     const bigLogo = t => t.logo ? `<img src="${esc(t.logo)}" alt="" onerror="this.style.visibility='hidden'">` : `<span class="ini">${esc(tn(t)[0])}</span>`;
     const pre = lv ? ctxPre() : null;
     return `<div class="sh-top">
-      <div class="bar"><button id="bk" aria-label="뒤로">←</button><span>${esc(LKO[f.league.id] || f.league.name)}${f.league.round ? ' · ' + esc(f.league.round) : ''}</span><button id="rf" aria-label="새로고침" style="margin-left:auto">↻</button></div>
+      <div class="bar"><button id="bk" aria-label="뒤로">←</button><span>${esc(LKO[f.league.id] || f.league.name)}${f.league.round ? ' · ' + esc(f.league.round) : ''}</span><button id="bell" class="bellb${bellOn(String(f.fixture.id)) ? ' on' : ''}" aria-label="경기 알림" style="margin-left:auto">${bellOn(String(f.fixture.id)) ? '🔔' : '🔕'}</button><button id="rf" aria-label="새로고침">↻</button></div>
       <div class="vs"><div class="nm">${bigLogo(h)}<span>${esc(tn(h))}<button class="favb${isFav(h, f.league.id) ? ' on' : ''}" data-fav="h" aria-label="내 팀">${isFav(h, f.league.id) ? '★' : '☆'}</button></span></div>
         <div><div class="big">${gh == null ? 'vs' : `${gh} : ${ga}`}</div><div class="st${lv ? ' live' : ''}">${st}</div></div>
         <div class="nm">${bigLogo(a)}<span>${esc(tn(a))}<button class="favb${isFav(a, f.league.id) ? ' on' : ''}" data-fav="a" aria-label="내 팀">${isFav(a, f.league.id) ? '★' : '☆'}</button></span></div></div>
@@ -1533,6 +1611,12 @@ const App = (() => {
     usageLabel();
     slipBadge();
     setTab('matches');
+    if (NAT) {
+      syncWatch(); setTimeout(() => scanFavs(), 4000);
+      let fid = ''; try { fid = NAT.launch(); } catch { }
+      if (fid) setTimeout(() => openMatch(fid), 700); // 알림을 눌러서 열었으면 그 경기
+      document.addEventListener('visibilitychange', () => { if (!document.hidden && tab === 'settings' && $('#ncard')) { const c = $('#ncard'); c.innerHTML = `<h2 class="ct">경기 알림</h2>${notifyCard()}`; bindNotify(); } });
+    }
     if ('serviceWorker' in navigator && location.protocol.startsWith('http') && !/FootballAnalysisApp/.test(navigator.userAgent)) navigator.serviceWorker.register('sw.js').catch(() => { });
   }
 

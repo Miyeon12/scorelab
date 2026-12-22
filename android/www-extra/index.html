@@ -5,7 +5,7 @@
 <script>
 // 스코어랩 시작 로더: 깃허브에서 받아 둔 새 화면 묶음이 있으면 그걸, 없으면 앱에 든 화면(app.html)을 연다.
 (function () {
-  var BUILTIN = 301, APK = 9, ls = window.localStorage;
+  var BUILTIN = 320, APK = 10, ls = window.localStorage;
   try { ls.setItem('sl_apk', String(APK)); ls.setItem('sl_builtin', String(BUILTIN)); } catch (e) { }
   var c = null;
   try { c = JSON.parse(ls.getItem('sl_web') || 'null'); } catch (e) { }

@@ -563,5 +563,11 @@ const Api = (() => {
   }
   const xodds = id => xo[id] || null;
 
-  return { espnLive, failed: () => [...failed], kboStarters, gameLive, isKor, nvDiag, today, ymd, usage, live, PATH, sportOf, h2h, xodds, fixturesByDate, liveAll, fixture, lineups, teamLast, standings, injuries };
+  // 경기 알림용 가벼운 점수 주소 (앱이 꺼져 있어도 폰에서 직접 확인)
+  function notifyUrl(id) {
+    const lid = fl[id];
+    if (NV[lid]) return ng[id] ? `https://sports.daum.net/api/arms/SPORTS_GAME?gameId=${ng[id][0]}` : '';
+    return PATH[lid] ? `${SITE}${PATH[lid]}/scoreboard/${id}` : '';
+  }
+  return { notifyUrl, espnLive, failed: () => [...failed], kboStarters, gameLive, isKor, nvDiag, today, ymd, usage, live, PATH, sportOf, h2h, xodds, fixturesByDate, liveAll, fixture, lineups, teamLast, standings, injuries };
 })();

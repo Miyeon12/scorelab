@@ -1,6 +1,6 @@
 {
-  "v": 310,
-  "name": "3.1.0",
+  "v": 320,
+  "name": "3.2.0",
   "minApk": 9,
   "entry": "app.html",
   "scripts": [
@@ -12,11 +12,11 @@
     "update.js",
     "app.js"
   ],
-  "notes": "배구(V리그 남녀)·WKBL·컵대회 추가",
+  "notes": "경기 알림 (새 앱 3.2 필요)",
   "apk": {
-    "vc": 9,
-    "name": "3.1",
+    "vc": 10,
+    "name": "3.2",
     "url": "https://github.com/Miyeon12/scorelab/raw/main/releases/ScoreLab.apk",
-    "notes": ""
+    "notes": "경기 시작·득점·종료 알림이 생겨요. 지금 앱 위에 덮어 설치하면 기록은 그대로예요."
   }
 }

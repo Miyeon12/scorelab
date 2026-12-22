@@ -304,6 +304,16 @@
 
     invoke-virtual {v0, v1}, Landroid/webkit/WebView;->setWebViewClient(Landroid/webkit/WebViewClient;)V
 
+    iget-object v0, p0, Lcom/footballanalysis/app/MainActivity;->web:Landroid/webkit/WebView;
+
+    new-instance v1, Lcom/footballanalysis/app/SLBridge;
+
+    invoke-direct {v1, p0}, Lcom/footballanalysis/app/SLBridge;-><init>(Landroid/app/Activity;)V
+
+    const-string v2, "SLNative"
+
+    invoke-virtual {v0, v1, v2}, Landroid/webkit/WebView;->addJavascriptInterface(Ljava/lang/Object;Ljava/lang/String;)V
+
     .line 72
     iget-object v0, p0, Lcom/footballanalysis/app/MainActivity;->web:Landroid/webkit/WebView;
 

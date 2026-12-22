@@ -13,7 +13,7 @@
 |---|---|
 | `web/` | 앱 화면 (HTML/JS). **여기를 올리면 설치된 앱이 자동으로 받아요.** |
 | `web/version.json` | 화면 버전(`v`), 최소 앱 빌드(`minApk`), 새 APK 안내(`apk`) |
-| `android/` | 네이티브 껍데기(smali), 아이콘, 시작 로더(`www-extra/index.html`), 빌드 스크립트 |
+| `android/` | 네이티브 껍데기(smali), 경기 알림 소스(`java/`), 아이콘, 시작 로더(`www-extra/index.html`), 빌드 스크립트 |
 
 ## 자동 업데이트 흐름
 
@@ -27,6 +27,10 @@
 
 ### 앱(APK)을 새로 낼 때
 `android/build.py`로 빌드 → 같은 서명 키로 서명 → `releases/ScoreLab.apk` 교체 → `version.json`의 `apk`를 갱신.
+
+경기 알림(3.2~): `android/java/`의 SLNotify·SLReceiver·SLBridge를 javac(android.jar) → dx → baksmali로 smali로 바꿔 `android/smali/`에 합쳐요.
+`patch_manifest.py`는 원본 매니페스트에 알림 권한(POST_NOTIFICATIONS, RECEIVE_BOOT_COMPLETED)과 리시버를 넣어요.
+웹 화면은 `window.SLNative`(알림 허용·관심 경기 목록 전달·테스트)를 쓰고, 앱이 꺼져 있어도 폰이 알람으로 깨어나 ESPN/다음 점수를 직접 확인해요.
 서명 키(`*.p12`)는 저장소에 올리지 않아요. 키를 잃어버리면 기존 앱 위에 업데이트 설치가 안 돼요.
 
 > 통계로 확률을 추정하는 참고용 도구예요. 결과를 보장하지 않아요.
