@@ -88,7 +88,7 @@ const App = (() => {
   function savePred(f, p) {
     const all = preds();
     const old = all[f.fixture.id] || {};
-    all[f.fixture.id] = { ...old, d: Api.ymd(new Date(f.fixture.timestamp * 1000)), ts: f.fixture.timestamp, lid: f.league.id, h: tn(f.teams.home), a: tn(f.teams.away), H: p.H, D: p.D, A: p.A, lh: p.lh, la: p.la, mu: p.mu, tot: p.tot, sport: spOf(f), at: Date.now(), mv: MV };
+    all[f.fixture.id] = { ...old, d: Api.ymd(new Date(f.fixture.timestamp * 1000)), ts: f.fixture.timestamp, lid: f.league.id, h: tn(f.teams.home), a: tn(f.teams.away), post: isFin(f) || undefined, H: p.H, D: p.D, A: p.A, lh: p.lh, la: p.la, mu: p.mu, tot: p.tot, sport: spOf(f), at: Date.now(), mv: MV };
     Store.set('preds', all);
   }
   const MV = 5; // 모델 버전: 바뀌면 예정 경기 예측을 다시 계산
@@ -370,7 +370,7 @@ const App = (() => {
       let badge = '';
       if (fin && gh != null) { const pre = [['H', p.H], ['D', p.D], ['A', p.A]].filter(x => soc || x[0] !== 'D').sort((x, y) => y[1] - x[1])[0][0]; const ok = pre === outcome(gh, ga); badge = `<i class="${ok ? 'ok' : 'no'}">${ok ? '적중' : '빗나감'}</i>`; }
       const g = !fin && !lv && quickGrade(f.fixture.id);
-      foot = `<div class="mf"><span>${fin ? '경기 전 예측' : lv ? '실시간' : '예측'} <b>${esc(who)}${best[0] === 'D' ? '' : ' 승'} ${pct(fin ? Math.max(p.H, p.A, soc ? p.D : 0) : best[1])}</b></span>${badge}${g && g.level !== '관망' ? `<i class="v">${g.level === '추천' ? '추천' : '약추천'} ${esc(g.best.short)}</i>` : ''}</div>`;
+      foot = `<div class="mf"><span>${fin ? (p.post || p.at / 1000 > p.ts + 5 * 3600 ? '끝난 뒤 계산' : '경기 전 예측') : lv ? '실시간' : '예측'} <b>${esc(who)}${best[0] === 'D' ? '' : ' 승'} ${pct(fin ? Math.max(p.H, p.A, soc ? p.D : 0) : best[1])}</b></span>${badge}${g && g.level !== '관망' ? `<i class="v">${g.level === '추천' ? '추천' : '약추천'} ${esc(g.best.short)}</i>` : ''}</div>`;
     }
     const time = lv ? `<div class="t live"><b><span class="ld"></span>${esc(liveClock(f))}</b></div>`
       : fin ? `<div class="t"><b>종료</b></div>`
@@ -554,6 +554,9 @@ const App = (() => {
     }
     warming = false;
     if (tab === 'matches' && !sheetOpen()) drawMatches();
+    // 계산하는 동안 종목·날짜를 바꿨으면 지금 목록도 이어서 (방금 실패한 경기는 다시 안 함)
+    const tried = new Set(list.map(f => f.fixture.id)), rest = tab === 'matches' && mList ? mList.filter(enabled).filter(f => !tried.has(f.fixture.id)) : [];
+    if (rest.length) warm(rest);
   }
   // 오늘 목록은 라이브 1회 호출로만 갱신 (진행 중이거나 곧 시작하는 경기가 있을 때만)
   async function matchesTick() {
@@ -1504,7 +1507,7 @@ const App = (() => {
       let ver = '';
       if (pr && pr.H != null) {
         const pk = [['H', pr.H], ['D', soc ? pr.D : 0], ['A', pr.A]].sort((x, y) => y[1] - x[1])[0], ok = pk[0] === res;
-        ver = `<div class="verd ${ok ? 'ok' : 'no'}"><b>${ok ? '✓ 예측 적중' : '✗ 예측 빗나감'}</b><span>경기 전 예측: ${pk[0] === 'H' ? esc(H) + ' 승' : pk[0] === 'A' ? esc(A) + ' 승' : '무승부'} ${pct(pk[1])}${pr.post ? ' (사후 분석)' : ''}</span></div>`;
+        ver = `<div class="verd ${ok ? 'ok' : 'no'}"><b>${ok ? '✓ 예측 적중' : '✗ 예측 빗나감'}</b><span>${pr.post || pr.at / 1000 > pr.ts + 5 * 3600 ? '끝난 뒤 계산한 예측' : '경기 전 예측'}: ${pk[0] === 'H' ? esc(H) + ' 승' : pk[0] === 'A' ? esc(A) + ' 승' : '무승부'} ${pct(pk[1])}</span></div>`;
       }
       box.innerHTML = `<div class="rk">경기 종료</div><div class="rt">${f.goals.home} : ${f.goals.away} · ${res === 'H' ? esc(H) + ' 승' : res === 'A' ? esc(A) + ' 승' : '무승부'}</div>${ver}`; box.className = 'sec card rec'; return;
     }
@@ -1516,14 +1519,16 @@ const App = (() => {
       if (g.level !== '관망') { opt = g.best; side = opt.side; title = `${opt.label} <span class="od">@${opt.odd.toFixed(2)} ${esc(opt.src || '')}</span>`; sub = `모델 ${pct(opt.p)} · 배당 환산 ${pct(opt.imp)} · 기대값 ${sgn(opt.ev)}`; }
       else { title = '관망 — 배당 대비 가치 있는 선택이 없어요'; sub = `모델이 가장 높게 보는 건 ${fav[2]} (${pct(fav[1])})지만 배당이 그만큼 후하지 않아요.`; }
     } else {
-      level = '배당 입력 전';
-      title = fav[1] >= 0.55 ? `${fav[2]} 우세` : fav[1] >= 0.45 ? `${fav[2]} 약간 우세` : '접전';
-      sub = `모델 ${pct(fav[1])}. 배당이 들어오면 걸 만한지까지 판단해요.`;
+      // 한국 리그는 자동 배당이 없으니 배당을 기다리는 것처럼 보이지 않게 모델 결론만 보여 줌
+      const kor = Api.isKor(f.fixture.id), vol = spOf(f) === 'volleyball';
+      level = kor ? '모델 예측' : '배당 입력 전';
+      title = fav[1] >= 0.55 ? `${fav[2]} 우세` : fav[1] >= (spOf(f) === 'soccer' ? 0.45 : 0.52) ? `${fav[2]} 약간 우세` : '접전';
+      sub = `${H} ${pct(c.H)}${spOf(f) === 'soccer' ? ` · 무 ${pct(c.D)}` : ''} · ${A} ${pct(c.A)}${vol && p.top ? ` · 유력 세트 스코어 ${p.top[0].s}` : ''}. ${kor ? '이 리그는 자동 배당이 없어요. 배당 탭에 직접 넣으면 걸 만한지도 판단해요.' : '배당이 들어오면 걸 만한지까지 판단해요.'}`;
     }
     if (live) { title = `${fav[2]} ${fav[1] >= 0.55 ? '우세' : fav[1] >= 0.45 ? '약간 우세' : '(접전)'}로 봤어요`; sub = `경기 시작 전 모델 ${pct(fav[1])}. 지금 상황은 위의 경기 중 분석을 보세요.`; level = '경기 전'; }
     const { R, K } = explain(side, c, opt);
     cur.pre = false;
-    const lc = { '추천': 'l1', '약한 추천': 'l2', '관망': 'l3', '배당 입력 전': 'l4', '경기 전': 'l3' }[level];
+    const lc = { '추천': 'l1', '약한 추천': 'l2', '관망': 'l3', '배당 입력 전': 'l4', '모델 예측': 'l4', '경기 전': 'l3' }[level];
     const inSlip = opt && getSlip().some(x => x.fid === f.fixture.id && x.mk === opt.mk && x.k === opt.k);
     box.className = `sec card rec ${lc}`;
     box.innerHTML = `<div class="rk">${live ? '경기 전 분석' : '분석 결론'} · <b>${level}</b></div><div class="rt">${title}</div><div class="rs">${sub}</div>
