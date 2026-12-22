@@ -50,7 +50,7 @@ const Teams = (() => {
     'urawa red diamonds': '우라와', 'kawasaki frontale': '가와사키', 'yokohama f marinos': '요코하마 FM', 'gamba osaka': '감바 오사카', 'cerezo osaka': '세레소 오사카',
     'tokyo': 'FC 도쿄', 'tokyo verdy': '도쿄 베르디', 'machida zelvia': '마치다', 'kashiwa reysol': '가시와', 'nagoya grampus': '나고야', 'kyoto sanga': '교토',
     'albirex niigata': '니가타', 'shonan bellmare': '쇼난', 'avispa fukuoka': '후쿠오카', 'consadole sapporo': '삿포로', 'jubilo iwata': '이와타', 'sagan tosu': '도스',
-    'shimizu s pulse': '시미즈', 'yokohama': '요코하마 FC', 'fagiano okayama': '오카야마', 'v varen nagasaki': '나가사키', 'jef united chiba': '지바', 'mito hollyhock': '미토',
+    'shimizu s pulse': '시미즈', 'yokohama': '요코하마 FC', 'fagiano okayama': '오카야마', 'v varen nagasaki': '나가사키', 'jef united chiba': '지바', 'mito hollyhock': '미토', 'tochigi city': '도치기 시티', 'tochigi': '도치기 SC', 'ryukyu': '류큐', 'gifu': '기후', 'osaka': 'FC 오사카', 'nara': '나라', 'kochi united': '고치',
     'tokushima vortis': '도쿠시마', 'vegalta sendai': '센다이', 'montedio yamagata': '야마가타', 'oita trinita': '오이타', 'roasso kumamoto': '구마모토', 'ventforet kofu': '고후',
     'renofa yamaguchi': '야마구치', 'blaublitz akita': '아키타', 'iwaki': '이와키', 'fujieda myfc': '후지에다', 'ehime': '에히메', 'imabari': '이마바리', 'kataller toyama': '도야마', 'rb omiya ardija': '오미야', 'omiya ardija': '오미야',
     'thespa gunma': '군마', 'kagoshima united': '가고시마', 'zweigen kanazawa': '가나자와', 'giravanz kitakyushu': '기타큐슈', 'kamatamare sanuki': '사누키', 'gainare tottori': '돗토리', 'azul claro numazu': '누마즈', 'nagano parceiro': '나가노',

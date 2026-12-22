@@ -1,4 +1,4 @@
-// J리그 공식 경기 페이지에서 천황배 실시간 기록(사실 정보만: 점수·시간·득점·카드·교체·선발·통계) 읽기.
+// J리그 공식 경기 페이지에서 천황배·르방컵 실시간 기록(사실 정보만: 점수·시간·득점·카드·교체·선발·통계) 읽기.
 // 이 사이트는 웹 화면에서 바로 못 읽어서 앱(APK 11 이상)의 중계(/proxy)로 받는다. 해설 문장은 가져오지 않고 공식 페이지 링크만 건다.
 window.JL = (function () {
   const HOST = 'https://www.jleague.jp/';
@@ -59,7 +59,7 @@ window.JL = (function () {
     if (!o) return out;
     for (const m of o.matchAll(/\{"id":"(20\d{8})","state":"/g)) {
       const x = objAt(o, m.index);
-      const h = /\/match\/emperor\/(\d{4}\/\d{6})/.exec(x?.detailHref || '');
+      const h = /\/match\/((?:emperor|leaguecup)\/\d{4}\/\d{6})/.exec(x?.detailHref || '');
       if (h) out.set(h[1], x);
     }
     return out;
@@ -71,7 +71,7 @@ window.JL = (function () {
   };
   // 경기 한 장 (영어 페이지: 팀·선수 이름이 로마자)
   async function detail(path, ttl = 25e3) {
-    const o = await page('en/match/emperor/' + path + '/', ttl);
+    const o = await page('en/match/' + path + '/', ttl);
     if (!o) return null;
     const m = /\{"type":"(pre|in|post)-game","tournament/.exec(o);
     if (!m) return null; // 없는 경기 번호 (이 사이트는 404 대신 빈 안내 화면을 줌)
@@ -147,5 +147,5 @@ window.JL = (function () {
     return p.map(w => w === w.toUpperCase() ? w[0] + w.slice(1).toLowerCase() : w).join(' ');
   }
   const short = n => { const p = name(n).split(' '); return /[가-힣]/.test(p[0]) ? p[0] : p[p.length - 1]; };
-  return { on, list, rowState, detail, name, short, url: p => HOST + 'match/emperor/' + p + '/' };
+  return { on, list, rowState, detail, name, short, url: p => HOST + 'match/' + p + '/' };
 })();

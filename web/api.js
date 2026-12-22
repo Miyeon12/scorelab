@@ -1,24 +1,54 @@
 // 무료 데이터: ESPN 공개 JSON(키 없음)을 받아서 앱이 쓰는 모양(API-Football과 같은 구조)으로 바꾼다.
 // 축구·농구·야구 공통.
-const Store = {
-  over: new Map(), // 저장 공간이 꽉 차 못 넣은 값은 앱이 켜져 있는 동안 메모리에 보관 (안 그러면 매번 다시 받게 됨)
-  get(k, d) { if (Store.over.has(k)) return JSON.parse(Store.over.get(k)); try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } },
-  set(k, v) { const s = JSON.stringify(v), o = Store.over;
-    try { localStorage.setItem(k, s); o.delete(k); } catch (e) { Store.prune(); try { localStorage.setItem(k, s); o.delete(k); } catch { o.delete(k); o.set(k, s); if (o.size > 150) { const x = [...o.keys()].find(q => q.startsWith('c:') && !Store.keep(q)); if (x) o.delete(x); } } } },
-  keep: k => /^c:(ts|jl):/.test(k), // 작고, 다시 받으려면 횟수 제한이 걸리는 것
-  del(k) { Store.over.delete(k); try { localStorage.removeItem(k); } catch {} },
-  prune() { // 캐시가 꽉 차면 오래된 캐시부터 정리
-    try {
-      const ks = Object.keys(localStorage).filter(k => k.startsWith('c:') && !Store.keep(k));
-      ks.map(k => [k, (JSON.parse(localStorage.getItem(k)) || {}).t || 0]).sort((a, b) => a[1] - b[1])
-        .slice(0, Math.ceil(ks.length / 2)).forEach(([k]) => localStorage.removeItem(k));
-    } catch {}
-  },
-  trim(max = 2.5e6) { // 켤 때 캐시가 너무 크면 미리 덜어 냄 (다시 받을 수 있는 것만)
-    try { for (let i = 0; i < 4; i++) { let n = 0; Object.keys(localStorage).forEach(k => { n += k.length + localStorage.getItem(k).length; }); if (n < max) break; Store.prune(); } } catch {}
+// 저장: 기록·설정·내 팀은 localStorage(약 5MB, 바로 저장). 다시 받을 수 있는 캐시(c:)는 큰 저장소 IndexedDB에 두고 메모리로 읽는다.
+const Store = (() => {
+  const mem = new Map(), dirty = new Set(), isC = k => k.startsWith('c:'), CAP = 8e6;
+  let db = null, size = 0, timer = 0;
+  const drop = k => { const o = mem.get(k); if (o) { size -= o.s.length; mem.delete(k); } dirty.add(k); };
+  const put = (k, s, t) => { const o = mem.get(k); if (o) size -= o.s.length; mem.set(k, { s, t }); size += s.length; };
+  function later() { if (!timer) timer = setTimeout(flush, 800); }
+  function trim() { // 너무 커지면 오래된 캐시부터 (횟수 제한이 있는 c:ts·c:jl은 남김)
+    if (size < CAP) return;
+    for (const [k] of [...mem].filter(([k]) => !/^c:(ts|jl):/.test(k)).sort((a, b) => a[1].t - b[1].t)) { if (size < CAP * 0.6) break; drop(k); }
   }
-};
-Store.trim();
+  function flush() {
+    clearTimeout(timer); timer = 0; trim();
+    if (!db || !dirty.size) return;
+    const ks = [...dirty]; dirty.clear();
+    try {
+      const st = db.transaction('c', 'readwrite').objectStore('c');
+      ks.forEach(k => { const o = mem.get(k); if (o) st.put(o, k); else st.delete(k); });
+    } catch { ks.forEach(k => dirty.add(k)); }
+  }
+  const ready = new Promise(ok => {
+    const go = () => { // 예전 버전이 localStorage에 둔 캐시를 옮기고 자리를 비움
+      try { Object.keys(localStorage).filter(isC).forEach(k => { const s = localStorage.getItem(k); if (!mem.has(k)) { let t = 0; try { t = JSON.parse(s).t || 0; } catch { } put(k, s, t || Date.now()); dirty.add(k); } localStorage.removeItem(k); }); } catch { }
+      later(); ok();
+    };
+    const late = setTimeout(go, 2500); // 저장소가 응답이 없어도 앱은 열림
+    const end = () => { clearTimeout(late); go(); };
+    try {
+      const q = indexedDB.open('scorelab', 1);
+      q.onupgradeneeded = () => q.result.createObjectStore('c');
+      q.onerror = end;
+      q.onsuccess = () => {
+        db = q.result; const old = Date.now() - 45 * 864e5;
+        const c = db.transaction('c').objectStore('c'), ks = c.getAllKeys(), vs = c.getAll();
+        vs.onerror = end;
+        vs.onsuccess = () => { ks.result.forEach((k, i) => { const o = vs.result[i]; if (mem.has(k)) return; if (!o || o.t < old) dirty.add(k); else put(k, o.s, o.t); }); end(); };
+      };
+    } catch { end(); }
+  });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) flush(); });
+  return {
+    ready, flush,
+    get(k, d) { try { const v = isC(k) ? mem.get(k)?.s : localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+    set(k, v) { const s = JSON.stringify(v); if (isC(k)) { put(k, s, (v && v.t) || Date.now()); dirty.add(k); later(); return true; } try { localStorage.setItem(k, s); return true; } catch { return false; } },
+    del(k) { if (isC(k)) { drop(k); later(); } else try { localStorage.removeItem(k); } catch { } },
+    clearCache() { [...mem.keys()].forEach(drop); flush(); },
+    info: () => ({ cache: size, n: mem.size, big: !!db })
+  };
+})();
 
 const Api = (() => {
   const SITE = 'https://site.api.espn.com/apis/site/v2/sports/';
@@ -48,7 +78,8 @@ const Api = (() => {
   const DMAPI = 'https://sports.daum.net/api/arms/SPORTS_SCHEDULE';
   const sportOf = lid => NV[lid] ? NV[lid][2] : (PATH[lid] || 'soccer/').split('/')[0];
   // ESPN·다음에 없는 대회: TheSportsDB 무료 API (라운드별 조회, 분당 30회 제한, 실시간 점수는 없어서 J리그 공식 페이지로 채움 → jleague.js). base = 팀 전력을 빌려 올 리그
-  const TS = { 102: { id: 5637, base: 98, rounds: [1, 2, 3, 16, 0, 125, 150, 200] } };
+  // jl = J리그 공식 사이트의 대회 이름, list = 앱에 넣어 둔 일정(다른 무료 출처가 없는 르방컵)
+  const TS = { 102: { id: 5637, base: 98, jl: 'emperor', rounds: [1, 2, 3, 16, 0, 125, 150, 200] }, 101: { base: 98, jl: 'leaguecup', list: () => window.LEVAIN || [] } };
   const has = lid => !!(PATH[lid] || NV[lid] || TS[lid]);
   const LID = Object.fromEntries(Object.entries(PATH).filter(([, v]) => v.startsWith('soccer/')).map(([k, v]) => [v.split('/')[1], +k]));
 
@@ -215,10 +246,24 @@ const Api = (() => {
   const dmRaw = (lid, from, to, sk = true) => `${DMAPI}?leagueCode=${NV[lid][0]}&fromDate=${compact(from)}&toDate=${compact(to)}` + (sk ? `&seasonKey=${seasonKey(lid, to)}` : '');
   const nvUrl = (lid, from, to) => '/proxy?u=' + encodeURIComponent(dmRaw(lid, from, to));
   const nvList = d => { const s = d?.document?.schedule; return s && typeof s === 'object' ? Object.values(s).flat() : null; };
+  // 다음은 경기가 끝나도 한동안 '진행 중'으로 둔다 → 끝났을 시간이 지났으면 경기 상세(문자중계의 종료 문구)로 확인
+  const LONG = { soccer: 125, basketball: 105, volleyball: 75, baseball: 165 }, chk = new Map();
+  async function settle(list) {
+    const now = Date.now();
+    await Promise.all(list.map(async (f, i) => {
+      const s = f.fixture.status.short, id = f.fixture.id;
+      const age = (now - f.fixture.timestamp * 1000) / 6e4;
+      if (!live.has(s) || age < LONG[f.sport] || age > 36 * 60) return;
+      let c = chk.get(id);
+      if (!c || (!c.f && now - c.t > 6e4)) { c = { t: now, f: null }; chk.set(id, c); try { const r = await gameLive(id); if (r && r.f.fixture.status.short === 'FT') c.f = r.f; } catch { } }
+      if (c.f) list[i] = c.f;
+    }));
+    return list;
+  }
   const nvGames = (lid, from, to, ttl, force) => getJson(nvUrl(lid, from, to), ttl, force).then(d => {
     const list = nvList(d);
     if (!Array.isArray(list)) Store.del('c:' + nvUrl(lid, from, to)); // 오류 응답은 캐시에 남기지 않음
-    return (list || []).map(g => nvConv(g, lid)).filter(Boolean);
+    return settle((list || []).map(g => nvConv(g, lid)).filter(Boolean));
   });
   // 연결 확인: 날 응답을 그대로 보여줌 (설정 화면)
   async function nvDiag(lid) {
@@ -247,7 +292,7 @@ const Api = (() => {
   const nvNum = v => v == null || v === '' ? null : +v;
   function nvConv(g, lid) {
     if (!g || g.gameId == null) return null;
-    const sport = NV[lid][2], s = nvShort(g, sport), pt = String(g.periodType || '');
+    const sport = NV[lid][2], raw = nvShort(g, sport), s = sport === 'volleyball' && raw === 'LIVE' && Math.max(+g.homeResult || 0, +g.awayResult || 0) >= 3 ? 'FT' : raw, pt = String(g.periodType || '');
     const started = s !== 'NS' && s !== 'PST' && s !== 'CANC';
     const sd = String(g.startDate || ''), st = String(g.startTime || '0000').padStart(4, '0');
     const day = `${sd.slice(0, 4)}-${sd.slice(4, 6)}-${sd.slice(6, 8)}`, dt = `${day}T${st.slice(0, 2)}:${st.slice(2, 4)}:00`;
@@ -263,7 +308,7 @@ const Api = (() => {
       sport,
       fixture: { id, date: dt, timestamp: ts, status: { short: s, long: label || s, elapsed: null, detail: label, period, clock: '' }, venue: { name: g.fieldName || '' } },
       league: { id: lid, name: g.leagueName || '', season: +String(g.seasonKey || day).slice(0, 4) || null, round: '' },
-      teams: { home: { ...tm('home'), winner: s === 'FT' ? g.homeWlt === 'W' : null, record: '' }, away: { ...tm('away'), winner: s === 'FT' ? g.awayWlt === 'W' : null, record: '' } },
+      teams: { home: { ...tm('home'), winner: s === 'FT' ? (raw === 'FT' ? g.homeWlt === 'W' : +g.homeResult > +g.awayResult) : null, record: '' }, away: { ...tm('away'), winner: s === 'FT' ? (raw === 'FT' ? g.awayWlt === 'W' : +g.awayResult > +g.homeResult) : null, record: '' } },
       goals: { home: gh, away: ga },
       events: []
     };
@@ -383,7 +428,19 @@ const Api = (() => {
       } catch (e) { if (c) return c.d; throw e; }
     });
   }
+  function listGames(lid) { // 앱에 넣어 둔 일정 → 공통 모양
+    const m = jlMap(); let add = false;
+    const out = TS[lid].list().map(([p, at, h, a, st, gh, ga, pk, round]) => {
+      const id = 8e12 + +p.replace(/\D/g, ''), t = Date.parse(at), tm = n => ({ id: 8e12 + 4e9 + h53(n) % 1e9, name: n, logo: '', record: '', winner: null });
+      remember(id, lid); if (!m[id]) { m[id] = TS[lid].jl + '/' + p; add = true; }
+      const f = { sport: 'soccer', fixture: { id, date: new Date(t).toISOString(), timestamp: t / 1000, status: { short: 'NS', long: '', elapsed: null, detail: '', period: 0, clock: '' }, venue: { name: '' } }, league: { id: lid, name: '', season: 2026, round }, teams: { home: tm(h), away: tm(a) }, goals: { home: null, away: null }, events: [] };
+      return st === 'NS' ? f : jlPut(f, { st, el: st === 'FT' ? 90 : 120, gh, ga, pk });
+    });
+    if (add) jlSave(m);
+    return out;
+  }
   async function tsGames(lid) {
+    if (TS[lid].list) { const l = listGames(lid); if (window.JL && JL.on()) { try { await jlMerge(l); } catch { } } return l; }
     const season = await tsSeason(lid), seen = new Set();
     let err = null; // 한두 라운드를 못 받아도 받은 것은 보여 줌
     const got = await Promise.all(TS[lid].rounds.map(r => tsRound(lid, season, r).catch(e => { err = e; return null; })));
@@ -405,7 +462,7 @@ const Api = (() => {
     return list;
   }
   // ───── 천황배 실시간 (J리그 공식) : 경기 번호 찾기 → 점수 덧씌우기 ─────
-  const jlMap = () => Store.get('c:jl:map') || {}, jlSave = m => Store.set('c:jl:map', m);
+  const jlMap = () => Store.get('c:jl:map2') || {}, jlSave = m => Store.set('c:jl:map2', m);
   let jlTry = 0;
   const jlFin = st => /^(FT|AET|PEN|CANC|ABD)$/.test(st);
   function jlPut(f, s) { // s = {st, el, gh, ga, pk}
@@ -421,9 +478,9 @@ const Api = (() => {
     if (!left.length) return m;
     const rows = deep ? new Map() : await JL.list(6e5);
     for (const d of new Set(left.map(f => ymd(new Date(f.fixture.timestamp * 1000))))) {
-      const day = left.filter(f => ymd(new Date(f.fixture.timestamp * 1000)) === d), md = d.slice(5).replace('-', ''), Y = f => f.league.season;
-      let cand = [...rows.keys()].filter(k => k.slice(5, 9) === md);
-      if (!cand.length && deep) cand = Array.from({ length: 8 }, (_, i) => `${Y(day[0])}/${md}0${i + 1}`);
+      const day = left.filter(f => ymd(new Date(f.fixture.timestamp * 1000)) === d), md = d.slice(5).replace('-', '');
+      let cand = [...rows.keys()].filter(k => k.startsWith(`${TS[day[0].league.id].jl}/${d.slice(0, 4)}/${md}`));
+      if (!cand.length && deep) cand = Array.from({ length: 8 }, (_, i) => `${TS[day[0].league.id].jl}/${d.slice(0, 4)}/${md}0${i + 1}`);
       for (const c of cand) {
         if (!names[c]) { const x = await JL.detail(c, 6e4).catch(() => undefined); if (x === null) break; if (!x) continue; names[c] = [x.h, x.a]; }
         const [h, a] = names[c].map(n => Teams.ko({ name: n }));

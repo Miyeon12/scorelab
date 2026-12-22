@@ -1,6 +1,6 @@
 {
-  "v": 351,
-  "name": "3.5.1",
+  "v": 360,
+  "name": "3.6.0",
   "minApk": 9,
   "entry": "app.html",
   "scripts": [
@@ -8,12 +8,13 @@
     "api.js",
     "teams.js",
     "jleague.js",
+    "levain.js",
     "live.js",
     "livex.js",
     "update.js",
     "app.js"
   ],
-  "notes": "천황배가 처음엔 보이다가 안 받아지던 문제 해결",
+  "notes": "르방컵 추가, 끝난 경기 바로 반영, 저장 공간 문제 해결",
   "apk": {
     "vc": 11,
     "name": "3.3",

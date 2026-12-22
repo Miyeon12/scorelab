@@ -30,6 +30,7 @@ const App = (() => {
     { id: 181, ko: '스코티시컵', c: '스코틀랜드', on: 0, cup: 1 },
     { id: 185, ko: '스코티시 리그컵', c: '스코틀랜드', on: 0, cup: 1 },
     { id: 102, ko: '천황배', c: '일본 FA컵', on: 1, cup: 1 },
+    { id: 101, ko: '르방컵', c: '일본 리그컵', on: 1, cup: 1 },
     { id: 531, ko: 'UEFA 슈퍼컵', c: '유럽', on: 1, cup: 1 },
     { id: 528, ko: '커뮤니티 실드', c: '잉글랜드 슈퍼컵', on: 1, cup: 1 },
     { id: 556, ko: '스페인 슈퍼컵', c: '스페인', on: 1, cup: 1 },
@@ -71,6 +72,7 @@ const App = (() => {
   if ((S.v || 0) < 5) { S = { ...S, v: 5, refresh: S.refresh >= 60 ? 15 : S.refresh }; Store.set('settings', S); }
   // v3.3: 컵대회를 한 번 켜 줌 (예전엔 기본이 꺼짐이라 있는 줄 모르기 쉬웠음)
   if ((S.v || 0) < 6) { S = { ...S, v: 6, leagues: [...new Set([...S.leagues, ...LEAGUES.filter(l => l.cup && l.on).map(l => l.id)])] }; Store.set('settings', S); }
+  if ((S.v || 0) < 7) { S = { ...S, v: 7, leagues: [...new Set([...S.leagues, 101])] }; Store.set('settings', S); }
   const settings = () => S;
   const save = () => Store.set('settings', S);
 
@@ -591,8 +593,10 @@ const App = (() => {
     if (rest.length) warm(rest);
   }
   // 오늘 목록은 라이브 1회 호출로만 갱신 (진행 중이거나 곧 시작하는 경기가 있을 때만)
+  let mSkip = 0;
   async function matchesTick() {
     if (tab !== 'matches' || !mList || mDate !== Api.today()) return;
+    if (sheetOpen() && ++mSkip % 4) return; // 경기 화면을 보는 동안엔 뒤 목록은 천천히 (데이터 절약)
     const t = nowS();
     const active = mList.filter(enabled).some(f => isLive(f) || (f.fixture.status.short === 'NS' && f.fixture.timestamp < t + S.refresh));
     if (!active) return;
@@ -973,7 +977,7 @@ const App = (() => {
         msg(`불러왔어요. 예측 ${Object.keys(d.preds).length}개${Array.isArray(d.slips) ? ` · 조합 ${d.slips.length}개` : ''}`);
       } catch { msg('백업 글이 아니에요. 「기록 백업」으로 복사한 글을 그대로 붙여넣어 주세요.'); }
     };
-    $('#cc').onclick = () => { Store.over.clear(); Object.keys(localStorage).filter(k => k.startsWith('c:')).forEach(k => localStorage.removeItem(k)); msg('캐시를 비웠어요. 다음 조회 때 새로 받아와요.'); };
+    $('#cc').onclick = () => { Store.clearCache(); msg('캐시를 비웠어요. 다음 조회 때 새로 받아와요.'); };
     let armed = false;
     $('#cl').onclick = () => { if (!armed) { armed = true; $('#cl').textContent = '한 번 더 누르면 삭제'; return; } Store.del('preds'); Store.del('odds'); msg('예측 기록을 지웠어요.'); $('#cl').textContent = '예측 기록 지우기'; armed = false; };
     if (window.SLUpdate) SLUpdate.status($('#updst'));
@@ -1048,7 +1052,10 @@ const App = (() => {
           stamp();
         }
       } else if (Api.isTs(f.fixture.id)) { // 천황배: 새 앱이면 J리그 공식 실시간, 아니면 1분에 한 번 결과만 확인
-        const x = isFin(f) || f.fixture.timestamp > t + 120 ? null : await Api.espnLive(f.fixture.id).catch(() => null);
+        const pre = f.fixture.status.short === 'NS' && f.fixture.timestamp > t + 120; // 경기 전: 75분 전부터 1분에 한 번 선발 명단 확인
+        if (pre && (f.fixture.timestamp > t + 75 * 60 || cur.ex?.rosters?.length || Date.now() - (cur.luAt || 0) < 60e3)) { ticking = false; return; }
+        cur.luAt = Date.now();
+        const x = isFin(f) ? null : await Api.espnLive(f.fixture.id).catch(() => null);
         if (x && cur && cur.f.fixture.id === x.f.fixture.id) {
           const changed = x.f.fixture.status.short !== f.fixture.status.short && (isFin(x.f) || f.fixture.status.short === 'NS') || (!cur.ex && x.x.rosters.length > 0);
           cur.f = x.f; cur.ex = x.x; syncResults([x.f]);
@@ -1211,7 +1218,7 @@ const App = (() => {
     <div class="pane" data-p="sum">
       <div class="sec card rec lvrec" id="liveRec" style="display:none"></div>
       <div class="sec card rec" id="recSec"></div>
-      <div id="luSlot">${soc && cur.live ? Live.lineup(cur.live) : ''}</div>
+      <div id="luSlot">${soc && cur.live ? Live.lineup(cur.live) : f.fixture.status.short === 'NS' ? preXI(cur.ex, f) : ''}</div>
       ${soc ? soccerSecs(f, p, fid, lv, fin) : sp === 'basketball' ? hoopSecs(f, p) : sp === 'volleyball' ? volSecs(f, p) : baseSecs(f, p)}
     </div>
     <div class="pane" data-p="trk"><div id="trkSlot"></div>${soc && (lv || fin) && !cur.live && !cur.ex ? eventsSec(f, pr) : ''}</div>
@@ -1368,6 +1375,12 @@ const App = (() => {
       <div class="adj"><span>최종 ${lab}</span><b>${p.lh.toFixed(2)} / ${p.la.toFixed(2)}</b></div></div>`;
   }
 
+  // 천황배·르방컵: 경기 전 선발 명단
+  function preXI(x, f) {
+    if (x?.src !== 'jl' || !x.rosters.length) return '';
+    const col = s => { const r = x.rosters.find(q => q.homeAway === s); return r ? `<div><b>${esc(tn(f.teams[s]))}</b> <span class="sub">${esc(r.formation)}</span>${r.roster.map(p => `<div class="sub">${esc(p.jersey)} ${esc(p.athlete.displayName)}</div>`).join('')}</div>` : '<div class="sub">아직 안 나왔어요</div>'; };
+    return `<div class="sec card"><h2>선발 명단 <em>J리그 공식</em></h2><div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">${col('home')}${col('away')}</div></div>`;
+  }
   function eventsSec(f, pr) {
     const ev = f.events || [];
     const pre = pr && pr.H != null ? `<p class="sub" style="margin:0 0 8px">경기 전 예측: 승 ${pct(pr.H)} · 무 ${pct(pr.D)} · 패 ${pct(pr.A)}</p>` : '';
@@ -1675,4 +1688,4 @@ const App = (() => {
   return { settings, start };
 })();
 
-App.start();
+Store.ready.then(() => App.start());
