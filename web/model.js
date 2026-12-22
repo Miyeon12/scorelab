@@ -6,14 +6,20 @@ const Model = (() => {
   const RHO = -0.08;
 
   const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+  // 조정값 (지난 시즌 백테스트로 맞춤). opp = 상대 팀 수준 보정
+  // 2026-12 백테스트(EPL·라리가·K리그·NBA·KBL·MLB·KBO 지난 2시즌)로 한 시즌에 맞추고 다음 시즌으로 검증한 값
+  const P = { socHome: 0.55, socDecay: 0.97, socK: 6, socWs: 0.9, socTot: 0.5, socForm: 0, socOpp: 0,
+    hoopWs: 0.65, hoopSd: 0.9, hoopHca: 0.6, hoopOpp: 0, baseWs: 0.7, baseHome: 0.04, baseTot: 0.3, baseSpread: 0.6, baseShrink: 0.7, baseOpp: 0 };
+  // 상대 수준: 순위표 전체(rows)가 있으면 상대의 경기당 득·실점
+  const oppRate = (table, id) => { const r = table?.rows?.[id]; if (!r) return null; const gp = r.all?.played; const pf = r.pf ?? (gp ? r.gf / gp : null), pa = r.pa ?? (gp ? r.ga / gp : null); return pf == null || pa == null ? null : { pf, pa, gp: gp || 10 }; };
 
   function base(leagueId) {
     const t = LEAGUE_GOALS[leagueId] || 2.7;
-    return { home: t * 0.55, away: t * 0.45, avg: t / 2 };
+    return { home: t * P.socHome, away: t * (1 - P.socHome), avg: t / 2 };
   }
 
   // 팀 최근 경기 프로필
-  function profile(teamId, fixtures, beforeTs, leagueId) {
+  function profile(teamId, fixtures, beforeTs, leagueId, table) {
     const b = base(leagueId);
     const fin = (fixtures || [])
       .filter(f => FIN.has(f.fixture.status.short) && f.fixture.timestamp < beforeTs)
@@ -26,8 +32,11 @@ const Model = (() => {
       const g1 = home ? f.goals.home : f.goals.away;
       const g2 = home ? f.goals.away : f.goals.home;
       // 홈/원정 차이를 걷어낸 득실
-      gf += w * g1 * (home ? b.avg / b.home : b.avg / b.away);
-      ga += w * g2 * (home ? b.avg / b.away : b.avg / b.home);
+      // 상대가 강팀이면 같은 득점도 더 크게 쳐줌
+      const o = P.socOpp ? oppRate(table, home ? f.teams.away.id : f.teams.home.id) : null;
+      const oD = o ? Math.pow(clamp(o.pa / b.avg, 0.5, 2), P.socOpp) : 1, oA = o ? Math.pow(clamp(o.pf / b.avg, 0.5, 2), P.socOpp) : 1;
+      gf += w * g1 * (home ? b.avg / b.home : b.avg / b.away) / oD;
+      ga += w * g2 * (home ? b.avg / b.away : b.avg / b.home) / oA;
       sw += w;
       if (i < 5) {
         const r = g1 > g2 ? 'W' : g1 < g2 ? 'L' : 'D';
@@ -36,10 +45,10 @@ const Model = (() => {
         pts += wf * (r === 'W' ? 3 : r === 'D' ? 1 : 0);
         pw += wf;
       }
-      w *= 0.85;
+      w *= P.socDecay;
     });
     const n = fin.length;
-    const k = n / (n + 6); // 표본이 적으면 평균 쪽으로 당김
+    const k = n / (n + P.socK); // 표본이 적으면 평균 쪽으로 당김
     const att = n ? clamp(1 + (gf / sw / b.avg - 1) * k, 0.45, 2.4) : 1;
     const def = n ? clamp(1 + (ga / sw / b.avg - 1) * k, 0.45, 2.4) : 1;
     const last = form[0] || null;
@@ -51,9 +60,9 @@ const Model = (() => {
   function withSeason(pf, row, leagueId) {
     const gp = row?.all?.played;
     if (!gp || row.gf == null || row.ga == null) return pf;
-    const b = base(leagueId), k = gp / (gp + 6);
+    const b = base(leagueId), k = gp / (gp + P.socK);
     const sAtt = 1 + ((row.gf / gp) / b.avg - 1) * k, sDef = 1 + ((row.ga / gp) / b.avg - 1) * k;
-    return { ...pf, att: clamp(0.6 * sAtt + 0.4 * pf.att, 0.45, 2.4), def: clamp(0.6 * sDef + 0.4 * pf.def, 0.45, 2.4), season: { gp, gf: row.gf, ga: row.ga } };
+    return { ...pf, att: clamp(P.socWs * sAtt + (1 - P.socWs) * pf.att, 0.45, 2.4), def: clamp(P.socWs * sDef + (1 - P.socWs) * pf.def, 0.45, 2.4), season: { gp, gf: row.gf, ga: row.ga } };
   }
 
   // 주전 목록: 최근 경기 선발 라인업들에서 집계
@@ -190,21 +199,21 @@ const Model = (() => {
     const ts = fixture.fixture.timestamp;
     const hId = fixture.teams.home.id, aId = fixture.teams.away.id;
     const b = base(lid);
-    const ph = withSeason(profile(hId, homeFx, ts, lid), table?.h, lid);
-    const pa = withSeason(profile(aId, awayFx, ts, lid), table?.a, lid);
+    const ph = withSeason(profile(hId, homeFx, ts, lid, table), table?.h, lid);
+    const pa = withSeason(profile(aId, awayFx, ts, lid, table), table?.a, lid);
     const uh = usualXI(hId, homeLineups);
     const ua = usualXI(aId, awayLineups);
     const ah = absences(hId, injuries, uh, confirmed);
     const aa = absences(aId, injuries, ua, confirmed);
     const rh = restMult(ph.restDays), ra = restMult(pa.restDays);
-    const fh = ph.formPts == null ? 1 : 1 + 0.03 * (ph.formPts - 1.4);
-    const fa = pa.formPts == null ? 1 : 1 + 0.03 * (pa.formPts - 1.4);
+    const fh = ph.formPts == null ? 1 : 1 + P.socForm * (ph.formPts - 1.4);
+    const fa = pa.formPts == null ? 1 : 1 + P.socForm * (pa.formPts - 1.4);
 
     const raw = { h: b.home * ph.att * pa.def, a: b.away * pa.att * ph.def };
     let lh = raw.h * ah.own * aa.opp * rh * (1 + (1 - ra) / 2) * fh;
     let la = raw.a * aa.own * ah.opp * ra * (1 + (1 - rh) / 2) * fa;
     // 공격·수비 수치가 겹쳐 곱해지며 부풀려지는 것을 막으려고 총득점을 리그 평균 쪽으로 30% 당김
-    const T = lh + la, LT = b.home + b.away, sc = (0.7 * T + 0.3 * LT) / T;
+    const T = lh + la, LT = b.home + b.away, sc = ((1 - P.socTot) * T + P.socTot * LT) / T;
     lh = clamp(lh * sc, 0.2, 4.5);
     la = clamp(la * sc, 0.2, 4.5);
 
@@ -291,7 +300,8 @@ const Model = (() => {
   }
 
   // 종목 공통 팀 프로필: 최근 경기 득실·흐름·휴식
-  function teamProf(teamId, fixtures, beforeTs) {
+  function teamProf(teamId, fixtures, beforeTs, table, opp) {
+    const lgH = table?.lg ? table.lg / 2 : null;
     const fin = (fixtures || []).filter(f => FIN.has(f.fixture.status.short) && f.fixture.timestamp < beforeTs)
       .sort((x, y) => y.fixture.timestamp - x.fixture.timestamp).slice(0, 10);
     let w = 1, sw = 0, gf = 0, ga = 0, wins = 0;
@@ -299,7 +309,10 @@ const Model = (() => {
     fin.forEach((f, i) => {
       const home = f.teams.home.id === teamId;
       const g1 = home ? f.goals.home : f.goals.away, g2 = home ? f.goals.away : f.goals.home;
-      gf += w * g1; ga += w * g2; sw += w; w *= 0.9;
+      // 상대 수준 보정: 수비 약한 팀 상대 득점은 깎고, 강팀 상대는 더해줌
+      const o = opp && lgH ? oppRate(table, home ? f.teams.away.id : f.teams.home.id) : null;
+      const a1 = o ? opp * (o.pa - lgH) : 0, a2 = o ? opp * (o.pf - lgH) : 0;
+      gf += w * (g1 - a1); ga += w * (g2 - a2); sw += w; w *= 0.9;
       if (i < 5) { const r = g1 > g2 ? 'W' : g1 < g2 ? 'L' : 'D'; form.push({ r, f, home, g1, g2 }); if (r === 'W') wins++; }
     });
     const n = fin.length, last = form[0] || null;
@@ -313,12 +326,12 @@ const Model = (() => {
   function predictHoops({ fixture, homeFx, awayFx, table, inj, mkt }) {
     const lid = fixture.league.id, ts = fixture.fixture.timestamp, cfg = hcfg(lid);
     const hId = fixture.teams.home.id, aId = fixture.teams.away.id;
-    const ph = teamProf(hId, homeFx, ts), pa = teamProf(aId, awayFx, ts);
+    const ph = teamProf(hId, homeFx, ts, table, P.hoopOpp), pa = teamProf(aId, awayFx, ts, table, P.hoopOpp);
     const half = cfg.avg / 2;
     // 농구는 시즌 득실이 최근 몇 경기보다 훨씬 믿을 만해서 시즌 75%
-    const pfH = mix(table?.h?.pf, ph.rf, 0.75) ?? half, paH = mix(table?.h?.pa, ph.ra, 0.75) ?? half;
-    const pfA = mix(table?.a?.pf, pa.rf, 0.75) ?? half, paA = mix(table?.a?.pa, pa.ra, 0.75) ?? half;
-    const raw = { h: (pfH + paA) / 2 + cfg.hca / 2, a: (pfA + paH) / 2 - cfg.hca / 2 };
+    const pfH = mix(table?.h?.pf, ph.rf, P.hoopWs) ?? half, paH = mix(table?.h?.pa, ph.ra, P.hoopWs) ?? half;
+    const pfA = mix(table?.a?.pf, pa.rf, P.hoopWs) ?? half, paA = mix(table?.a?.pa, pa.ra, P.hoopWs) ?? half;
+    const raw = { h: (pfH + paA) / 2 + cfg.hca * P.hoopHca / 2, a: (pfA + paH) / 2 - cfg.hca * P.hoopHca / 2 };
     let eh = raw.h, ea = raw.a;
     const adj = [];
     // 연전(하루 쉬고 경기) 피로
@@ -347,7 +360,7 @@ const Model = (() => {
     // 해외 배당 라인이 있으면 50:50으로 섞음 (농구 배당 라인은 매우 정확함)
     if (mkt?.ah?.line != null) { const m2 = 0.5 * mu + 0.5 * (-mkt.ah.line); adj.push({ t: `해외 핸디 라인(홈 ${mkt.ah.line > 0 ? '+' : ''}${mkt.ah.line})과 반반 섞기`, pts: m2 - mu }); mu = m2; }
     if (mkt?.ou?.line != null) { const t3 = 0.5 * tot + 0.5 * mkt.ou.line; adj.push({ t: `해외 언오버 라인(${mkt.ou.line})과 반반 섞기`, pts: t3 - tot, total: true }); tot = t3; }
-    const d = hoopDists(mu, tot, cfg.sd, cfg.sdt);
+    const d = hoopDists(mu, tot, cfg.sd * P.hoopSd, cfg.sdt);
     let conf = 0;
     if (ph.n >= 6 && pa.n >= 6) conf++;
     if (table?.h && table?.a) conf++;
@@ -370,7 +383,7 @@ const Model = (() => {
     const N = 16, g = [];
     let s = 0;
     // 야구 득점은 경기마다 편차가 커서 포아송을 넓게 퍼뜨림 (기대득점 ×0.6/1/1.4 평균)
-    const pm = (k, l) => (pois(k, l * 0.6) + pois(k, l) + pois(k, l * 1.4)) / 3;
+    const sp = P.baseSpread, pm = (k, l) => (pois(k, l * (1 - sp)) + pois(k, l) + pois(k, l * (1 + sp))) / 3;
     for (let x = 0; x <= N; x++) { g[x] = []; for (let y = 0; y <= N; y++) { const p = pm(x, lh) * pm(y, la); g[x][y] = p; s += p; } }
     for (let x = 0; x <= N; x++) for (let y = 0; y <= N; y++) g[x][y] /= s;
     const sm = summarize(g, gh, ga), d = dists(g, gh, ga);
@@ -382,12 +395,12 @@ const Model = (() => {
   const eraF = (era, lgEra = 4.1) => era == null ? 1 : clamp(0.8 + 0.2 * (era / lgEra), 0.88, 1.15);
   function predictBase({ fixture, homeFx, awayFx, table }) {
     const ts = fixture.fixture.timestamp, hId = fixture.teams.home.id, aId = fixture.teams.away.id;
-    const ph = teamProf(hId, homeFx, ts), pa = teamProf(aId, awayFx, ts);
+    const ph = teamProf(hId, homeFx, ts, table, P.baseOpp), pa = teamProf(aId, awayFx, ts, table, P.baseOpp);
     // 리그 평균 득점: 순위표가 있으면 그 리그 실제 평균 (KBO ≈ 5점, MLB ≈ 4.4점)
     const LG = table?.lg ? table.lg / 2 : LG_RUNS, lgEra = LG * 0.92;
-    const rsH = mix(table?.h?.pf, ph.rf, 0.7) ?? LG, raH = mix(table?.h?.pa, ph.ra, 0.7) ?? LG;
-    const rsA = mix(table?.a?.pf, pa.rf, 0.7) ?? LG, raA = mix(table?.a?.pa, pa.ra, 0.7) ?? LG;
-    const raw = { h: (rsH + raA) / 2 * 1.02, a: (rsA + raH) / 2 * 0.98 };
+    const rsH = mix(table?.h?.pf, ph.rf, P.baseWs) ?? LG, raH = mix(table?.h?.pa, ph.ra, P.baseWs) ?? LG;
+    const rsA = mix(table?.a?.pf, pa.rf, P.baseWs) ?? LG, raA = mix(table?.a?.pa, pa.ra, P.baseWs) ?? LG;
+    const raw = { h: (rsH + raA) / 2 * (1 + P.baseHome), a: (rsA + raH) / 2 * (1 - P.baseHome) };
     let lh = raw.h, la = raw.a;
     const adj = [];
     const pr = fixture.probables || {};
@@ -395,10 +408,12 @@ const Model = (() => {
     const fH = eraF(pr.a?.era, lgEra), fA = eraF(pr.h?.era, lgEra);
     if (pr.a?.era != null) { lh *= fH; adj.push({ t: `원정 선발 ${pr.a.name} (ERA ${pr.a.era.toFixed(2)}) → 홈 득점`, v: (fH - 1) * 100 }); }
     if (pr.h?.era != null) { la *= fA; adj.push({ t: `홈 선발 ${pr.h.name} (ERA ${pr.h.era.toFixed(2)}) → 원정 득점`, v: (fA - 1) * 100 }); }
-    const T = lh + la, sc = (0.7 * T + 0.3 * 2 * LG) / T;
+    const T = lh + la, sc = ((1 - P.baseTot) * T + P.baseTot * 2 * LG) / T;
     lh = clamp(lh * sc, 1.2, 9); la = clamp(la * sc, 1.2, 9);
     if (Math.abs(sc - 1) >= 0.01) adj.push({ t: '총득점을 리그 평균 쪽으로 보정', v: (sc - 1) * 100 });
     const d = runGrid(lh, la);
+    // 야구는 이변이 많아서 확률을 50% 쪽으로 당김
+    if (P.baseShrink !== 1) { const h = 0.5 + (d.H - 0.5) * P.baseShrink; d.H = h; d.A = 1 - h; }
     let conf = 0;
     if (ph.n >= 6 && pa.n >= 6) conf++;
     if (table?.h && table?.a) conf++;
@@ -425,5 +440,5 @@ const Model = (() => {
     return { ...l, ...dists(l.g, gh, ga) };
   }
 
-  return { predict, predictHoops, predictBase, live, liveOf, value, handicap, overUnder, ctx, ctxOf, POS_KO, FIN };
+  return { P, predict, predictHoops, predictBase, live, liveOf, value, handicap, overUnder, ctx, ctxOf, POS_KO, FIN };
 })();

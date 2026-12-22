@@ -80,7 +80,7 @@ const App = (() => {
     all[f.fixture.id] = { ...old, d: Api.ymd(new Date(f.fixture.timestamp * 1000)), ts: f.fixture.timestamp, lid: f.league.id, h: tn(f.teams.home), a: tn(f.teams.away), H: p.H, D: p.D, A: p.A, lh: p.lh, la: p.la, mu: p.mu, tot: p.tot, sport: spOf(f), at: Date.now(), mv: MV };
     Store.set('preds', all);
   }
-  const MV = 4; // 모델 버전: 바뀌면 예정 경기 예측을 다시 계산
+  const MV = 5; // 모델 버전: 바뀌면 예정 경기 예측을 다시 계산
   function syncResults(list) {
     const all = preds();
     let ch = false;
@@ -159,6 +159,18 @@ const App = (() => {
 
   // 추천 등급: 기대값 + 최소 확률
   const kelly = o => o.ev / (o.odd - 1);
+  // 모델 성적표: 지난 시즌 경기를 경기 전 시점으로 되돌려 예측한 결과 (scratchpad bt/report.js로 생성)
+  const REPORT = [{"lg":"프리미어리그","season":"25-26","sp":"soccer","n":344,"model":0.485,"base":0.419,"wpct":0.477,"on":246,"modelO":0.443,"market":0.463,"bets":80,"roi":-0.11,"ci":0.295},{"lg":"라리가","season":"25-26","sp":"soccer","n":343,"model":0.519,"base":0.496,"wpct":0.466,"on":236,"modelO":0.521,"market":0.538,"bets":101,"roi":-0.086,"ci":0.261},{"lg":"K리그1","season":"2026","sp":"soccer","n":209,"model":0.392,"base":0.354,"wpct":0.364},{"lg":"NBA","season":"25-26","sp":"basketball","n":1183,"model":0.683,"base":0.553,"wpct":0.676,"on":467,"modelO":0.668,"market":0.694,"bets":169,"roi":0.099,"ci":0.205},{"lg":"KBL","season":"25-26","sp":"basketball","n":253,"model":0.628,"base":0.553,"wpct":0.628},{"lg":"MLB","season":"2026","sp":"baseball","n":2384,"model":0.536,"base":0.527,"wpct":0.54,"on":688,"modelO":0.549,"market":0.565,"bets":338,"roi":-0.011,"ci":0.121},{"lg":"KBO","season":"2026","sp":"baseball","n":684,"model":0.554,"base":0.518,"wpct":0.556}];
+  function reportCard(sp) {
+    const rows = REPORT.filter(r => !sp || r.sp === sp), f = v => v == null ? '-' : Math.round(v * 100) + '%';
+    if (!rows.length) return '';
+    return `<div class="card rpt"><h2 class="ct">모델 성적표 <span class="sub">· 지난 시즌 검증</span></h2>
+      <table class="rpt-t"><thead><tr><th>리그</th><th>모델</th><th>배당</th><th>단순</th><th>추천 수익률</th></tr></thead><tbody>
+      ${rows.map(r => `<tr><td><b>${esc(r.lg)}</b><span class="sub"> ${esc(r.season)}</span></td><td><b>${f(r.modelO ?? r.model)}</b></td><td>${r.market != null ? f(r.market) : '-'}</td><td>${f(Math.max(r.base, r.wpct))}</td><td>${r.roi != null ? `${r.roi >= 0 ? '+' : ''}${Math.round(r.roi * 100)}% <span class="sub">±${Math.round(r.ci * 100)}</span>` : '-'}</td></tr>`).join('')}
+      </tbody></table>
+      <p class="sub" style="margin:8px 0 0">적중 = 가장 높은 확률을 준 결과가 맞은 비율. 배당이 있는 리그는 배당이 남아 있는 같은 경기들끼리 비교했어요. <b>배당</b>은 배당이 가장 낮았던 쪽(시장 예상)의 적중률, <b>단순</b>은 '홈팀' 또는 '승률 높은 팀'만 고른 적중률이에요.</p>
+      <p class="sub" style="margin:6px 0 0">결론: 모델은 단순 기준보다는 낫지만 <b>배당(시장)보다는 못 맞혀요</b>. 추천대로 걸었을 때 수익률도 오차(±)가 커서 <b>돈을 번다는 근거가 없어요</b>. 추천은 참고만 하세요.</p></div>`;
+  }
   function grade(opts, conf) {
     // 기대값이 비슷하면 확률 높은 쪽을 우선 (켈리 비율 = 기대값 / (배당-1))
     // 시장 확률과 12%p 넘게 차이 나면 모델 쪽 오류일 가능성이 커서 추천에서 뺌
@@ -462,7 +474,7 @@ const App = (() => {
       return `<div class="rr" data-fid="${f.fixture.id}"><div><div class="sub">${esc(LKO[f.league.id] || '')} · ${hm(f.fixture.timestamp)} · ${esc(tn(f.teams.home))} vs ${esc(tn(f.teams.away))}</div>
         <div><b>${esc(b.label)}</b> <span class="sub">@${b.odd.toFixed(2)} ${esc(b.src)} · 모델 ${pct(b.p)} · 기대값 <span class="up">${sgn(b.ev)}</span></span></div></div>
         <button class="add${on ? ' on' : ''}" data-pick="${f.fixture.id}|${b.mk}|${b.k}">${on ? '담김' : '담기'}</button></div>`;
-    }).join('')}<p class="sub" style="margin:6px 0 0">해외 배당 기준이면 베트맨 실제 배당은 보통 더 낮아요. 근거는 경기를 눌러서 확인하세요.</p></details>`;
+    }).join('')}<p class="sub" style="margin:6px 0 0">해외 배당 기준이면 베트맨 실제 배당은 보통 더 낮아요. 지난 시즌 검증에서 추천대로 걸어도 수익이 난다는 근거는 없었어요 (리뷰 탭 → 모델 성적표).</p></details>`;
   }
   function runModel(f, d) {
     const sp = spOf(f);
@@ -772,7 +784,8 @@ const App = (() => {
           <p class="sub" style="margin:8px 0 0" id="btm">킥오프 전 데이터(최근 경기)만으로 모델을 돌려서 맞았는지 채점해요.</p></div>` : ''}
         <div class="card">${rows || `<p class="empty">${emptyMsg()}</p>`}</div>
         <div class="card"><h2 class="ct">${SPKO[S.sport]} 누적 기록</h2>${statBlock(cum)}
-        <p class="sub" style="margin:10px 0 0">브라이어 점수는 낮을수록 좋아요(찍기 수준 ≈ 0.67). 추천픽 수익률은 배당을 입력한 경기에서 앱이 추천한 선택에 1씩 걸었다고 가정한 결과예요.</p></div>`;
+        <p class="sub" style="margin:10px 0 0">브라이어 점수는 낮을수록 좋아요(찍기 수준 ≈ 0.67). 추천픽 수익률은 배당을 입력한 경기에서 앱이 추천한 선택에 1씩 걸었다고 가정한 결과예요.</p></div>
+        ${reportCard(S.sport)}`;
       if (todo.length) $('#bt').onclick = async () => {
         const b = $('#bt'); b.disabled = true;
         let i = 0;
