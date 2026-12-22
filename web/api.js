@@ -40,7 +40,9 @@ const Api = (() => {
     3001: ['vl', 'volleyball', 'volleyball'], 3002: ['wvl', 'volleyball', 'volleyball'] };
   const DMAPI = 'https://sports.daum.net/api/arms/SPORTS_SCHEDULE';
   const sportOf = lid => NV[lid] ? NV[lid][2] : (PATH[lid] || 'soccer/').split('/')[0];
-  const has = lid => !!(PATH[lid] || NV[lid]);
+  // ESPN·다음에 없는 대회: TheSportsDB 무료 API (라운드별 조회, 분당 30회 제한, 실시간 점수는 없음). base = 팀 전력을 빌려 올 리그
+  const TS = { 102: { id: 5637, base: 98, rounds: [1, 2, 3, 16, 0, 125, 150, 200] } };
+  const has = lid => !!(PATH[lid] || NV[lid] || TS[lid]);
   const LID = Object.fromEntries(Object.entries(PATH).filter(([, v]) => v.startsWith('soccer/')).map(([k, v]) => [v.split('/')[1], +k]));
 
   function today() { return ymd(new Date()); }
@@ -330,6 +332,73 @@ const Api = (() => {
   const nvDays = lid => NV[lid][2] === 'baseball' ? 60 : 150;
 
   let failed = new Set(); // 마지막 목록 조회에서 못 받은 리그
+  // ───── TheSportsDB (천황배) ─────
+  const TSURL = 'https://www.thesportsdb.com/api/v1/json/123/';
+  const TSST = { NS: 'NS', TBD: 'NS', FT: 'FT', AET: 'AET', PEN: 'PEN', '1H': '1H', HT: 'HT', '2H': '2H', ET: 'ET', BT: 'BT', P: 'P', LIVE: 'LIVE', PST: 'PST', CANC: 'CANC', ABD: 'ABD' };
+  const isTs = id => !!TS[fl[id]];
+  const tsAt = e => Date.parse(e.t + 'Z');
+  const tsDone = e => /^(FT|AET|PEN|PST|CANC|ABD)$/.test(e.st);
+  function tsTtl(ev) { // 다음에 언제 다시 받을지 (ms)
+    if (!ev.length) return 36e5;
+    const open = ev.filter(e => !tsDone(e)).map(e => tsAt(e) - Date.now());
+    if (!open.length) return 6 * 36e5;
+    if (open.some(d => d < 6e4 && d > -4 * 36e5)) return 6e4;
+    const next = open.filter(d => d >= 6e4);
+    return Math.min(next.length ? Math.min(...next) : 6e5, open.some(d => d <= -4 * 36e5) ? 6e5 : 36e5);
+  }
+  async function tsFetch(q) {
+    let r;
+    try { r = await fetch(`${TSURL}${q}&_=${Math.floor(Date.now() / 6e4)}`, { cache: 'no-store' }); } catch { throw new Error('인터넷 연결을 확인해 주세요.'); }
+    bump();
+    if (!r.ok) throw new Error(`데이터를 못 받았어요 (${r.status})`);
+    return r.json();
+  }
+  function once(key, fn) { if (inflight.has(key)) return inflight.get(key); const p = fn().finally(() => inflight.delete(key)); inflight.set(key, p); return p; }
+  function tsSeason(lid) {
+    const key = `c:ts:${lid}:season`, c = Store.get(key);
+    if (c && Date.now() - c.t < 864e5) return Promise.resolve(c.d);
+    return once(key, async () => {
+      try { const d = (await tsFetch(`lookupleague.php?id=${TS[lid].id}`)).leagues[0].strCurrentSeason; Store.set(key, { t: Date.now(), d }); return d; }
+      catch (e) { if (c) return c.d; throw e; }
+    });
+  }
+  function tsRound(lid, season, r) {
+    const key = `c:ts:${lid}:${season}:${r}`, c = Store.get(key);
+    if (c && Date.now() - c.t < tsTtl(c.d)) return Promise.resolve(c.d);
+    return once(key, async () => {
+      try {
+        const d = ((await tsFetch(`eventsround.php?id=${TS[lid].id}&r=${r}&s=${season}`)).events || []).map(e => ({ id: +e.idEvent, t: e.strTimestamp || `${e.dateEvent}T${e.strTime || '00:00:00'}`, st: e.strPostponed === 'yes' ? 'PST' : TSST[e.strStatus] || (e.intHomeScore != null && /finish|full/i.test(e.strStatus || '') ? 'FT' : 'NS'),
+          h: [+e.idHomeTeam, e.strHomeTeam, e.strHomeTeamBadge], a: [+e.idAwayTeam, e.strAwayTeam, e.strAwayTeamBadge], gh: e.intHomeScore, ga: e.intAwayScore, v: e.strVenue || '', r }));
+        Store.set(key, { t: Date.now(), d }); return d;
+      } catch (e) { if (c) return c.d; throw e; }
+    });
+  }
+  async function tsGames(lid) {
+    const season = await tsSeason(lid), seen = new Set();
+    const ev = (await Promise.all(TS[lid].rounds.map(r => tsRound(lid, season, r)))).flat().filter(e => !seen.has(e.id) && seen.add(e.id) && tsAt(e));
+    const perDay = {}; ev.forEach(e => { if (!e.r) { const k = ymd(new Date(tsAt(e))); perDay[k] = (perDay[k] || 0) + 1; } });
+    const RN = { 1: '1회전', 2: '2회전', 3: '3회전', 16: '16강', 125: '8강', 150: '4강', 200: '결승' };
+    return ev.map(e => {
+      const at = tsAt(e), id = 8e12 + e.id, on = live.has(e.st), started = on || Model.FIN.has(e.st), min = Math.max(1, Math.round((Date.now() - at) / 6e4));
+      remember(id, lid);
+      const num = v => started && v != null && v !== '' ? +v : null, gh = num(e.gh), ga = num(e.ga);
+      const tm = ([i, n, b]) => ({ id: 8e12 + i, name: n, logo: b ? b + '/tiny' : '', record: '', winner: null });
+      const h = tm(e.h), a = tm(e.a); if (started && !on && gh !== ga) { h.winner = gh > ga; a.winner = ga > gh; }
+      return { sport: 'soccer', fixture: { id, date: new Date(at).toISOString(), timestamp: at / 1000, status: { short: e.st, long: '', elapsed: e.st === '1H' ? Math.min(45, min) : e.st === '2H' ? Math.min(90, Math.max(46, min - 17)) : e.st === 'HT' ? 45 : on ? 90 : null, detail: '', period: 0, clock: '' }, venue: { name: e.v } },
+        league: { id: lid, name: '', season: +String(season).slice(0, 4), round: RN[e.r] || { 4: '8강', 2: '4강', 1: '결승' }[perDay[ymd(new Date(at))]] || '' },
+        teams: { home: h, away: a }, goals: { home: gh, away: ga }, events: [] };
+    });
+  }
+  // 오늘 천황배 경기 (목록 자동 갱신용: 실시간 상태 없이 바로 종료로 바뀜)
+  const tsToday = async lids => (await Promise.all((lids || []).filter(l => TS[l]).map(l => tsGames(l).catch(() => [])))).flat().filter(f => ymd(new Date(f.fixture.timestamp * 1000)) === today());
+  // 같은 팀을 J1(ESPN) 순위표에서 이름으로 찾기 → 없으면 하부 리그 팀
+  async function tsBase(lid, teamId) {
+    const g = (await tsGames(lid)).flatMap(f => [f.teams.home, f.teams.away]).find(t => t.id === teamId);
+    if (!g) return null;
+    const rows = (await standings(TS[lid].base).catch(() => []))[0]?.league.standings.flat() || [], n = Teams.ko({ name: g.name });
+    return rows.find(r => Teams.ko({ name: r.team.name }) === n)?.team.id || null;
+  }
+
   async function fixturesByDate(date, force, lids) {
     failed = new Set();
     // ESPN 날짜는 미국 기준이라 전날·당일을 같이 받아서 한국 날짜로 거른다 (범위 조회는 막혀 있음)
@@ -340,12 +409,13 @@ const Api = (() => {
       getJson(`${SITE}${PATH[lid]}/scoreboard?dates=${compact(dd)}&limit=300`, dd < shift(today(), -1) ? 86400 : 120, force)
         .then(d => (d.events || []).map(e => conv(e, lid)).filter(Boolean)).catch(() => { failed.add(lid); return []; }))));
     const seen = new Set();
-    return res.flat().concat((await nv).flat()).filter(f => ymd(new Date(f.fixture.timestamp * 1000)) === date && !seen.has(f.fixture.id) && seen.add(f.fixture.id));
+    const ts = await Promise.all(ls.filter(l => TS[l]).map(l => tsGames(l).catch(() => { failed.add(l); return []; })));
+    return res.flat().concat((await nv).flat(), ts.flat()).filter(f => ymd(new Date(f.fixture.timestamp * 1000)) === date && !seen.has(f.fixture.id) && seen.add(f.fixture.id));
   }
 
   async function liveAll(force, lids) {
     const ls = (lids || enabledLids()).filter(has);
-    const res = await Promise.all(ls.filter(l => !(restTill[l] > Date.now())).map(lid => NV[lid] ? nvGames(lid, today(), today(), 30, force).catch(() => []) : getJson(`${SITE}${PATH[lid]}/scoreboard`, 30, force)
+    const res = await Promise.all(ls.filter(l => !(restTill[l] > Date.now())).map(lid => TS[lid] ? tsGames(lid).catch(() => []) : NV[lid] ? nvGames(lid, today(), today(), 30, force).catch(() => []) : getJson(`${SITE}${PATH[lid]}/scoreboard`, 30, force)
       .then(d => { const fx = (d.events || []).map(e => conv(e, lid)).filter(Boolean); rest(lid, fx); return fx; }).catch(() => [])));
     return res.flat().filter(f => live.has(f.fixture.status.short));
   }
@@ -354,11 +424,12 @@ const Api = (() => {
   function summary(id, ttl, force) {
     const lid = fl[id];
     if (!lid) return Promise.reject(new Error('이 경기의 리그 정보를 몰라요. 목록에서 다시 열어 주세요.'));
-    if (NV[lid]) return Promise.reject(new Error('한국 리그는 경기 요약이 없어요.'));
+    if (NV[lid] || !PATH[lid]) return Promise.reject(new Error('이 대회는 경기 요약이 없어요.'));
     return getJson(`${SITE}${PATH[lid]}/summary?event=${id}`, ttl, force).then(d => ({ d, lid }));
   }
 
   async function fixture(id, ttl = 60, force) {
+    if (isTs(id)) return (await tsGames(fl[id])).find(f => f.fixture.id === +id) || null;
     if (NV[fl[id]]) {
       const x = ng[id];
       if (!x) throw new Error('이 경기 정보를 몰라요. 목록에서 다시 열어 주세요.');
@@ -441,6 +512,12 @@ const Api = (() => {
       return all.filter(f => Model.FIN.has(f.fixture.status.short) && (f.teams.home.id === teamId || f.teams.away.id === teamId))
         .sort((a, b) => b.fixture.timestamp - a.fixture.timestamp).slice(0, 12);
     }
+    if (TS[lid]) { // 컵 경기 + J1 팀이면 리그 경기까지 (팀 번호를 이 대회 번호로 바꿔서)
+      const cup = (await tsGames(lid).catch(() => [])).filter(f => f.teams.home.id === teamId || f.teams.away.id === teamId);
+      const eid = await tsBase(lid, teamId).catch(() => null), lg = eid ? await teamLast(eid, TS[lid].base) : [];
+      const swap = t => t.id === eid ? { ...t, id: teamId } : t;
+      return cup.concat(lg.map(f => ({ ...f, teams: { home: swap(f.teams.home), away: swap(f.teams.away) } }))).filter(f => Model.FIN.has(f.fixture.status.short)).sort((a, b) => b.fixture.timestamp - a.fixture.timestamp).slice(0, 12);
+    }
     const out = new Map();
     if (PATH[lid]) {
       try {
@@ -495,6 +572,12 @@ const Api = (() => {
       const all = await nvWindow(lid, 400).catch(() => []); // 지난 시즌까지
       return all.filter(f => Model.FIN.has(f.fixture.status.short) && [f.teams.home.id, f.teams.away.id].includes(homeId) && [f.teams.home.id, f.teams.away.id].includes(awayId))
         .sort((a, b) => b.fixture.timestamp - a.fixture.timestamp);
+    }
+    if (TS[lid]) {
+      const [h, a] = await Promise.all([tsBase(lid, homeId), tsBase(lid, awayId)]);
+      if (!h || !a) return [];
+      const swap = t => ({ ...t, id: t.id === h ? homeId : awayId });
+      return (await h2h(h, a, TS[lid].base, season)).map(f => ({ ...f, teams: { home: swap(f.teams.home), away: swap(f.teams.away) } }));
     }
     if (!PATH[lid] || lid === 2 || lid === 3) return [];
     const yrs = season ? [season - 1, season - 2, season - 3] : [];
@@ -578,5 +661,11 @@ const Api = (() => {
     if (NV[lid]) return ng[id] ? `https://sports.daum.net/api/arms/SPORTS_GAME?gameId=${ng[id][0]}` : '';
     return PATH[lid] ? `${SITE}${PATH[lid]}/scoreboard/${id}` : '';
   }
-  return { notifyUrl, espnLive, failed: () => [...failed], kboStarters, gameLive, isKor, nvDiag, today, ymd, usage, live, PATH, sportOf, h2h, xodds, fixturesByDate, liveAll, fixture, lineups, teamLast, standings, injuries };
+  // 천황배: 두 팀 모두 J1이면 J1 순위표로 전력 비교
+  async function tsTable(f) {
+    const lid = f.league.id, st = await standings(TS[lid].base), rows = st[0].league.standings.flat();
+    const [h, a] = await Promise.all([tsBase(lid, f.teams.home.id), tsBase(lid, f.teams.away.id)]);
+    return { rows, h, a };
+  }
+  return { isTs, tsToday, tsTable, notifyUrl, espnLive, failed: () => [...failed], kboStarters, gameLive, isKor, nvDiag, today, ymd, usage, live, PATH, sportOf, h2h, xodds, fixturesByDate, liveAll, fixture, lineups, teamLast, standings, injuries };
 })();

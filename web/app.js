@@ -29,6 +29,7 @@ const App = (() => {
     { id: 96, ko: '타사 드 포르투갈', c: '포르투갈', on: 1, cup: 1 },
     { id: 181, ko: '스코티시컵', c: '스코틀랜드', on: 0, cup: 1 },
     { id: 185, ko: '스코티시 리그컵', c: '스코틀랜드', on: 0, cup: 1 },
+    { id: 102, ko: '천황배', c: '일본 FA컵', on: 1, cup: 1 },
     { id: 531, ko: 'UEFA 슈퍼컵', c: '유럽', on: 1, cup: 1 },
     { id: 528, ko: '커뮤니티 실드', c: '잉글랜드 슈퍼컵', on: 1, cup: 1 },
     { id: 556, ko: '스페인 슈퍼컵', c: '스페인', on: 1, cup: 1 },
@@ -200,6 +201,8 @@ const App = (() => {
   }
   // 컵대회: 지난 컵 636경기에서 자체 모델 43%, 해외 배당 59% 적중 → 배당 기준으로 예측하고(mk) 60% 이상 유력한 쪽만 추천
   const CUPS = new Set(LEAGUES.filter(l => l.cup).map(l => l.id));
+  // 컵 예측에 쓸 배당: 해외 배당, 없으면 직접 넣은 베트맨 승무패
+  const cupOdds = fid => { const x = Api.xodds(fid), o = oddsAll()[fid] || {}; return mktOk(x) ? x : mktOk(o) ? { h: +o.h, d: +o.d, a: +o.a } : null; };
   const mktOk = x => !!(x && x.h > 1 && x.d > 1 && x.a > 1);
   function grade(opts, conf, lid, mk) {
     if (CUPS.has(lid)) {
@@ -525,6 +528,10 @@ const App = (() => {
   const skel = () => `<div class="lgc sk">${'<div class="m"><div class="t"><b>&nbsp;</b></div><div class="tms"><div class="tl"><span class="nm">&nbsp;</span></div><div class="tl"><span class="nm">&nbsp;</span></div></div></div>'.repeat(4)}</div>`;
   async function tableOf(f) {
     try {
+      if (Api.isTs(f.fixture.id)) {
+        const t = await Api.tsTable(f), g = id => id ? t.rows.find(r => r.team.id === id) : undefined, h = g(t.h), a = g(t.a);
+        return h && a ? { h, a, lg: null } : null;
+      }
       const st = await Api.standings(f.league.id);
       const groups = st?.[0]?.league?.standings || [];
       const rows = groups.flat(), rowOf = id => rows.find(r => r.team.id === id);
@@ -556,14 +563,14 @@ const App = (() => {
     if (sp === 'basketball') return Model.predictHoops({ fixture: f, homeFx: d.homeFx, awayFx: d.awayFx, table: d.table, inj: d.hinj, mkt: Api.xodds(f.fixture.id) });
     if (sp === 'baseball') return Model.predictBase({ fixture: f, homeFx: d.homeFx, awayFx: d.awayFx, table: d.table });
     if (sp === 'volleyball') return Model.predictVolley({ fixture: f, homeFx: d.homeFx, awayFx: d.awayFx, table: d.table });
-    return Model.predict({ fixture: f, homeFx: d.homeFx, awayFx: d.awayFx, injuries: d.inj || [], homeLineups: d.homeLineups || [], awayLineups: d.awayLineups || [], confirmed: d.confirmed || null, table: d.table, mkt: CUPS.has(f.league.id) ? Api.xodds(f.fixture.id) : null });
+    return Model.predict({ fixture: f, homeFx: d.homeFx, awayFx: d.awayFx, injuries: d.inj || [], homeLineups: d.homeLineups || [], awayLineups: d.awayLineups || [], confirmed: d.confirmed || null, table: d.table, mkt: CUPS.has(f.league.id) ? cupOdds(f.fixture.id) : null });
   }
   // 예정 경기는 화면에 띄워두는 동안 가볍게 미리 예측 (최근 경기만, 라인업 제외)
   let warming = false;
   async function warm(list) {
     if (warming) return;
     const pr = preds();
-    const todo = list.filter(f => f.fixture.status.short === 'NS' && (!pr[f.fixture.id] || pr[f.fixture.id].mv !== MV || (CUPS.has(f.league.id) && !pr[f.fixture.id].mk && mktOk(Api.xodds(f.fixture.id))))).slice(0, 20);
+    const todo = list.filter(f => f.fixture.status.short === 'NS' && (!pr[f.fixture.id] || pr[f.fixture.id].mv !== MV || (CUPS.has(f.league.id) && !pr[f.fixture.id].mk && cupOdds(f.fixture.id)))).slice(0, 20);
     if (!todo.length) return;
     warming = true;
     for (const f of todo) {
@@ -590,7 +597,7 @@ const App = (() => {
     try {
       const lids = [...new Set(mList.filter(enabled).filter(f => isLive(f) || (f.fixture.status.short === 'NS' && f.fixture.timestamp < t + S.refresh)).map(f => f.league.id))];
       const lv = await Api.liveAll(true, lids);
-      const map = new Map(lv.map(f => [f.fixture.id, f]));
+      const map = new Map(lv.concat(await Api.tsToday(lids)).map(f => [f.fixture.id, f]));
       let gone = false;
       mList = mList.map(f => { if (map.has(f.fixture.id)) return map.get(f.fixture.id); if (isLive(f)) gone = true; return f; });
       if (gone) mList = await Api.fixturesByDate(mDate, true, sportLids()); // 끝난 경기 최종 스코어 받기
@@ -1038,6 +1045,9 @@ const App = (() => {
           if (changed) render(true); else liveRefresh();
           stamp();
         }
+      } else if (Api.isTs(f.fixture.id)) { // 천황배: 1분에 한 번 결과만 확인
+        const r = isFin(f) || f.fixture.timestamp > t ? null : await Api.fixture(f.fixture.id);
+        if (r && cur && cur.f.fixture.id === r.fixture.id && (r.fixture.status.short !== f.fixture.status.short || r.goals.home !== f.goals.home || r.goals.away !== f.goals.away)) { cur.f = r; syncResults([r]); render(true); stamp(); }
       } else if (isLive(f) || (f.fixture.status.short === 'NS' && f.fixture.timestamp < t)) {
         const r = await Api.espnLive(f.fixture.id);
         if (r && cur && cur.f.fixture.id === r.f.fixture.id) {
@@ -1259,7 +1269,7 @@ const App = (() => {
     const bigLogo = t => t.logo ? `<img src="${esc(t.logo)}" alt="" onerror="this.style.visibility='hidden'">` : `<span class="ini">${esc(tn(t)[0])}</span>`;
     const pre = lv ? ctxPre() : null;
     return `<div class="sh-top">
-      <div class="bar"><button id="bk" aria-label="뒤로">←</button><span>${esc(LKO[f.league.id] || f.league.name)}${f.league.round ? ' · ' + esc(f.league.round) : ''}</span><button id="bell" class="bellb${bellOn(String(f.fixture.id)) ? ' on' : ''}" aria-label="경기 알림" style="margin-left:auto">${bellOn(String(f.fixture.id)) ? '🔔' : '🔕'}</button><button id="rf" aria-label="새로고침">↻</button></div>
+      <div class="bar"><button id="bk" aria-label="뒤로">←</button><span>${esc(LKO[f.league.id] || f.league.name)}${f.league.round ? ' · ' + esc(f.league.round) : ''}</span><button id="bell" class="bellb${bellOn(String(f.fixture.id)) ? ' on' : ''}" aria-label="경기 알림" style="margin-left:auto${Api.notifyUrl(f.fixture.id) ? '' : ';visibility:hidden'}">${bellOn(String(f.fixture.id)) ? '🔔' : '🔕'}</button><button id="rf" aria-label="새로고침">↻</button></div>
       <div class="vs"><div class="nm">${bigLogo(h)}<span>${esc(tn(h))}<button class="favb${isFav(h, f.league.id) ? ' on' : ''}" data-fav="h" aria-label="내 팀">${isFav(h, f.league.id) ? '★' : '☆'}</button></span></div>
         <div><div class="big">${gh == null ? 'vs' : `${gh} : ${ga}`}</div><div class="st${lv ? ' live' : ''}">${st}</div></div>
         <div class="nm">${bigLogo(a)}<span>${esc(tn(a))}<button class="favb${isFav(a, f.league.id) ? ' on' : ''}" data-fav="a" aria-label="내 팀">${isFav(a, f.league.id) ? '★' : '☆'}</button></span></div></div>
@@ -1273,7 +1283,7 @@ const App = (() => {
   function soccerSecs(f, p, fid, lv, fin) {
     const h = f.teams.home, a = f.teams.away;
     return `
-    <div class="sec card"><h2>예상 지표 <em>${p.mkt ? '해외 배당 기준' : '시즌 득실 + 최근 경기'}</em></h2>
+    <div class="sec card"><h2>예상 지표 <em>${p.mkt ? '배당 기준' : '시즌 득실 + 최근 경기'}</em></h2>
       <div class="kv"><div><b>${p.lh.toFixed(2)}</b><span>홈 xG</span></div><div><b>${p.la.toFixed(2)}</b><span>원정 xG</span></div>
       <div><b>${pct(p.ou.O)}</b><span>2.5 오버</span></div><div><b>${pct(p.btts)}</b><span>양팀 득점</span></div></div>
       <p class="sub" style="margin:10px 0 0">유력 스코어 ${p.top.map(s => `<b style="color:var(--ink)">${s.s}</b> ${pct(s.p)}`).join(' · ')}</p>
@@ -1283,7 +1293,7 @@ const App = (() => {
       <div class="cols"><div>${absList(h, p.ah)}</div><div>${absList(a, p.aa)}</div></div>
       ${p.hasConfirmed || fin ? '' : `<details class="pkbox" ${Object.keys(absentAll()[fid] || {}).length ? 'open' : ''}><summary>결장자 직접 체크 <span class="sub">· 뉴스 보고 누르면 바로 반영 (출전 → 결장 → 불투명)</span></summary>
         <div class="cols"><div><div style="font-weight:700;margin:6px 0">${esc(tn(h))}</div>${absentPicker(h, p.uh)}</div><div><div style="font-weight:700;margin:6px 0">${esc(tn(a))}</div>${absentPicker(a, p.ua)}</div></div></details>`}
-      ${p.hasConfirmed || fin || lv ? '' : `<div class="note">확정 라인업은 보통 킥오프 20~60분 전에 나와요. ${S.realtime ? '이 화면을 열어두면 킥오프 75분 전부터 자동으로 확인해서 다시 계산해요.' : '그때 ↻을 누르면 다시 계산해요.'}${p.mkt ? ' <b>컵대회 확률은 해외 배당 기준이라 결장 체크로는 바뀌지 않아요.</b>' : ''}</div>`}
+      ${p.hasConfirmed || fin || lv ? '' : `<div class="note">확정 라인업은 보통 킥오프 20~60분 전에 나와요. ${S.realtime ? '이 화면을 열어두면 킥오프 75분 전부터 자동으로 확인해서 다시 계산해요.' : '그때 ↻을 누르면 다시 계산해요.'}${p.mkt ? ' <b>컵대회 확률은 배당 기준이라 결장 체크로는 바뀌지 않아요.</b>' : ''}</div>`}
     </div>`;
   }
 
@@ -1541,8 +1551,8 @@ const App = (() => {
     if (opts.length) {
       const cup = CUPS.has(f.league.id), g = grade(opts, p.conf, f.league.id, p.mkt);
       level = g.level;
-      if (g.level !== '관망') { opt = g.best; side = opt.side; title = `${opt.label} <span class="od">@${opt.odd.toFixed(2)} ${esc(opt.src || '')}</span>`; sub = `모델 ${pct(opt.p)} · 배당 환산 ${pct(opt.imp)} · 기대값 ${sgn(opt.ev)}`; if (cup) sub = `해외 배당으로 계산한 확률 ${pct(opt.p)} (90분 기준). 지난 컵 경기에서 60% 이상이던 팀은 약 77%가 이겼어요. 다만 배당이 낮아서, 자주 맞아도 수익이 난다는 뜻은 아니에요.`; }
-      else if (cup && p.mkt) { title = '관망 — 뚜렷하게 유력한 팀이 없어요'; sub = `해외 배당 기준으로 ${fav[2]} ${pct(fav[1])}. 컵대회는 60% 이상일 때만 추천해요.`; }
+      if (g.level !== '관망') { opt = g.best; side = opt.side; title = `${opt.label} <span class="od">@${opt.odd.toFixed(2)} ${esc(opt.src || '')}</span>`; sub = `모델 ${pct(opt.p)} · 배당 환산 ${pct(opt.imp)} · 기대값 ${sgn(opt.ev)}`; if (cup) sub = `배당으로 계산한 확률 ${pct(opt.p)} (90분 기준). 지난 컵 경기에서 60% 이상이던 팀은 약 77%가 이겼어요. 다만 배당이 낮아서, 자주 맞아도 수익이 난다는 뜻은 아니에요.`; }
+      else if (cup && p.mkt) { title = '관망 — 뚜렷하게 유력한 팀이 없어요'; sub = `배당 기준으로 ${fav[2]} ${pct(fav[1])}. 컵대회는 60% 이상일 때만 추천해요.`; }
       else if (cup) { level = '참고용'; title = `${fav[2]} ${pct(fav[1])}`; sub = '해외 승무패 배당이 없어서 추천은 하지 않아요. 컵대회는 리그 수준이 다른 팀끼리 붙어서, 배당 없이 계산한 확률은 잘 안 맞아요.'; }
       else { title = '관망 — 배당 대비 가치 있는 선택이 없어요'; sub = `모델이 가장 높게 보는 건 ${fav[2]} (${pct(fav[1])})지만 배당이 그만큼 후하지 않아요.`; }
     } else {
@@ -1551,7 +1561,7 @@ const App = (() => {
       level = kor ? '모델 예측' : '배당 입력 전';
       title = fav[1] >= 0.55 ? `${fav[2]} 우세` : fav[1] >= (spOf(f) === 'soccer' ? 0.45 : 0.52) ? `${fav[2]} 약간 우세` : '접전';
       sub = `${H} ${pct(c.H)}${spOf(f) === 'soccer' ? ` · 무 ${pct(c.D)}` : ''} · ${A} ${pct(c.A)}${vol && p.top ? ` · 유력 세트 스코어 ${p.top[0].s}` : ''}. ${kor ? '이 리그는 자동 배당이 없어요. 배당 탭에 직접 넣으면 걸 만한지도 판단해요.' : '배당이 들어오면 걸 만한지까지 판단해요.'}`;
-      if (CUPS.has(f.league.id)) { level = '참고용'; sub = sub.replace('배당이 들어오면 걸 만한지까지 판단해요.', '컵대회는 해외 배당이 들어오면 그 기준으로 다시 계산해서 추천해요.'); }
+      if (CUPS.has(f.league.id)) { level = '참고용'; sub = sub.replace('배당이 들어오면 걸 만한지까지 판단해요.', Api.isTs(f.fixture.id) ? '이 대회는 자동 배당이 없어요. 배당 탭에 베트맨 승무패를 넣고 ↻을 누르면 추천까지 해요. 실시간 점수는 없고, 결과는 끝난 뒤에 들어와요.' : '컵대회는 해외 배당이 들어오면 그 기준으로 다시 계산해서 추천해요.'); }
     }
     if (live) { title = `${fav[2]} ${fav[1] >= 0.55 ? '우세' : fav[1] >= 0.45 ? '약간 우세' : '(접전)'}로 봤어요`; sub = `경기 시작 전 모델 ${pct(fav[1])}. 지금 상황은 위의 경기 중 분석을 보세요.`; level = '경기 전'; }
     const { R, K } = explain(side, c, opt);
@@ -1587,7 +1597,7 @@ const App = (() => {
     box.innerHTML = `<h2>배당 <em>눌러서 조합에 담기</em></h2>
       ${x ? `<div class="xsrc">해외 배당 · ${esc(x.src)} · 자동</div><div id="vtx1x2"></div><div id="vtx12"></div><div id="vtxah"></div><div id="vtxou"></div>
         ${x.h0 ? `<div class="mvl">배당 흐름 (처음→지금) · 승 ${mv(x.h0, x.h)}${soc ? ` · 무 ${mv(x.d0, x.d)}` : ''} · 패 ${mv(x.a0, x.a)}<br><span class="sub">배당이 내려간 쪽에 돈이 몰리고 있다는 뜻이에요.</span></div>` : ''}`
-        : `<p class="sub" style="margin:0 0 8px">${f.fixture.status.short === 'NS' ? '해외 배당이 아직 없어요.' : '경기가 시작돼서 해외 배당은 숨겼어요.'}</p>`}
+        : `<p class="sub" style="margin:0 0 8px">${f.fixture.status.short === 'NS' ? (Api.isTs(fid) ? '이 대회는 자동 배당이 없어요. 아래에 베트맨 승무패 배당을 넣고 위의 ↻을 누르면 그 배당으로 다시 계산해요.' : '해외 배당이 아직 없어요.') : '경기가 시작돼서 해외 배당은 숨겼어요.'}</p>`}
       <details class="bm" ${['h', 'd', 'a', 'hl', 'hh', 'hd', 'ha', 'ul', 'uu', 'uo'].some(k => o[k] != null && o[k] !== '') ? 'open' : ''}><summary class="bh">베트맨 배당 직접 입력 <span class="sub">· 눌러서 펼치기 (입력하면 이걸 우선 써요)</span></summary>
       <div class="odds${soc ? '' : ' two'}"><div><label for="oh">승</label><input id="oh" inputmode="decimal" value="${n(o.h)}" placeholder="예 1.80"></div>
       ${soc ? `<div><label for="od">무</label><input id="od" inputmode="decimal" value="${n(o.d)}" placeholder="3.20"></div>` : ''}

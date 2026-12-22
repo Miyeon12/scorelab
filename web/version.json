@@ -1,6 +1,6 @@
 {
-  "v": 331,
-  "name": "3.3.1",
+  "v": 340,
+  "name": "3.4.0",
   "minApk": 9,
   "entry": "app.html",
   "scripts": [
@@ -12,7 +12,7 @@
     "update.js",
     "app.js"
   ],
-  "notes": "컵대회도 추천: 해외 배당 기준으로 유력한 팀 표시",
+  "notes": "천황배(일본 FA컵) 추가",
   "apk": {
     "vc": 10,
     "name": "3.2",

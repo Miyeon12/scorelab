@@ -51,6 +51,10 @@ const Teams = (() => {
     'tokyo': 'FC 도쿄', 'tokyo verdy': '도쿄 베르디', 'machida zelvia': '마치다', 'kashiwa reysol': '가시와', 'nagoya grampus': '나고야', 'kyoto sanga': '교토',
     'albirex niigata': '니가타', 'shonan bellmare': '쇼난', 'avispa fukuoka': '후쿠오카', 'consadole sapporo': '삿포로', 'jubilo iwata': '이와타', 'sagan tosu': '도스',
     'shimizu s pulse': '시미즈', 'yokohama': '요코하마 FC', 'fagiano okayama': '오카야마', 'v varen nagasaki': '나가사키', 'jef united chiba': '지바', 'mito hollyhock': '미토',
+    'tokushima vortis': '도쿠시마', 'vegalta sendai': '센다이', 'montedio yamagata': '야마가타', 'oita trinita': '오이타', 'roasso kumamoto': '구마모토', 'ventforet kofu': '고후',
+    'renofa yamaguchi': '야마구치', 'blaublitz akita': '아키타', 'iwaki': '이와키', 'fujieda myfc': '후지에다', 'ehime': '에히메', 'imabari': '이마바리', 'kataller toyama': '도야마', 'rb omiya ardija': '오미야', 'omiya ardija': '오미야',
+    'thespa gunma': '군마', 'kagoshima united': '가고시마', 'zweigen kanazawa': '가나자와', 'giravanz kitakyushu': '기타큐슈', 'kamatamare sanuki': '사누키', 'gainare tottori': '돗토리', 'azul claro numazu': '누마즈', 'nagano parceiro': '나가노',
+    'fukushima united': '후쿠시마', 'tegevajaro miyazaki': '미야자키', 'vanraure hachinohe': '하치노헤', 'iwate grulla morioka': '모리오카', 'reilac shiga': '시가', 'sagamihara': '사가미하라', 'matsumoto yamaga': '마쓰모토',
     // 한국
     'ulsan': '울산 HD', 'ulsan hyundai': '울산 HD', 'ulsan hd': '울산 HD', 'jeonbuk': '전북 현대', 'jeonbuk motors': '전북 현대', 'pohang': '포항', 'pohang steelers': '포항',
     'seoul': 'FC 서울', 'gangwon': '강원', 'gimcheon': '김천 상무', 'gimcheon sangmu': '김천 상무', 'suwon': '수원 FC', 'suwon city': '수원 FC',
