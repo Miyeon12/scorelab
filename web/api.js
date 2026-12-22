@@ -1,17 +1,24 @@
 // 무료 데이터: ESPN 공개 JSON(키 없음)을 받아서 앱이 쓰는 모양(API-Football과 같은 구조)으로 바꾼다.
 // 축구·농구·야구 공통.
 const Store = {
-  get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } },
-  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { Store.prune(); try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } },
-  del(k) { try { localStorage.removeItem(k); } catch {} },
+  over: new Map(), // 저장 공간이 꽉 차 못 넣은 값은 앱이 켜져 있는 동안 메모리에 보관 (안 그러면 매번 다시 받게 됨)
+  get(k, d) { if (Store.over.has(k)) return JSON.parse(Store.over.get(k)); try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { const s = JSON.stringify(v), o = Store.over;
+    try { localStorage.setItem(k, s); o.delete(k); } catch (e) { Store.prune(); try { localStorage.setItem(k, s); o.delete(k); } catch { o.delete(k); o.set(k, s); if (o.size > 150) { const x = [...o.keys()].find(q => q.startsWith('c:') && !Store.keep(q)); if (x) o.delete(x); } } } },
+  keep: k => /^c:(ts|jl):/.test(k), // 작고, 다시 받으려면 횟수 제한이 걸리는 것
+  del(k) { Store.over.delete(k); try { localStorage.removeItem(k); } catch {} },
   prune() { // 캐시가 꽉 차면 오래된 캐시부터 정리
     try {
-      const ks = Object.keys(localStorage).filter(k => k.startsWith('c:'));
+      const ks = Object.keys(localStorage).filter(k => k.startsWith('c:') && !Store.keep(k));
       ks.map(k => [k, (JSON.parse(localStorage.getItem(k)) || {}).t || 0]).sort((a, b) => a[1] - b[1])
         .slice(0, Math.ceil(ks.length / 2)).forEach(([k]) => localStorage.removeItem(k));
     } catch {}
+  },
+  trim(max = 2.5e6) { // 켤 때 캐시가 너무 크면 미리 덜어 냄 (다시 받을 수 있는 것만)
+    try { for (let i = 0; i < 4; i++) { let n = 0; Object.keys(localStorage).forEach(k => { n += k.length + localStorage.getItem(k).length; }); if (n < max) break; Store.prune(); } } catch {}
   }
 };
+Store.trim();
 
 const Api = (() => {
   const SITE = 'https://site.api.espn.com/apis/site/v2/sports/';
@@ -346,10 +353,13 @@ const Api = (() => {
     const next = open.filter(d => d >= 6e4);
     return Math.min(next.length ? Math.min(...next) : 6e5, open.some(d => d <= -4 * 36e5) ? 6e5 : 36e5);
   }
+  let tsHold = 0;
   async function tsFetch(q) {
+    if (Date.now() < tsHold) throw new Error('요청이 많아 잠깐 쉬는 중이에요. 1분 뒤에 다시 받아요.');
     let r;
     try { r = await fetch(`${TSURL}${q}&_=${Math.floor(Date.now() / 6e4)}`, { cache: 'no-store' }); } catch { throw new Error('인터넷 연결을 확인해 주세요.'); }
     bump();
+    if (r.status === 429) tsHold = Date.now() + 65e3;
     if (!r.ok) throw new Error(`데이터를 못 받았어요 (${r.status})`);
     return r.json();
   }
@@ -375,7 +385,10 @@ const Api = (() => {
   }
   async function tsGames(lid) {
     const season = await tsSeason(lid), seen = new Set();
-    const ev = (await Promise.all(TS[lid].rounds.map(r => tsRound(lid, season, r)))).flat().filter(e => !seen.has(e.id) && seen.add(e.id) && tsAt(e));
+    let err = null; // 한두 라운드를 못 받아도 받은 것은 보여 줌
+    const got = await Promise.all(TS[lid].rounds.map(r => tsRound(lid, season, r).catch(e => { err = e; return null; })));
+    if (err) { if (!got.some(x => x?.length)) throw err; failed.add(lid); }
+    const ev = got.flatMap(x => x || []).filter(e => !seen.has(e.id) && seen.add(e.id) && tsAt(e));
     const perDay = {}; ev.forEach(e => { if (!e.r) { const k = ymd(new Date(tsAt(e))); perDay[k] = (perDay[k] || 0) + 1; } });
     const RN = { 1: '1회전', 2: '2회전', 3: '3회전', 16: '16강', 125: '8강', 150: '4강', 200: '결승' };
     const list = ev.map(e => {

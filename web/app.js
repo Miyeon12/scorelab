@@ -973,7 +973,7 @@ const App = (() => {
         msg(`불러왔어요. 예측 ${Object.keys(d.preds).length}개${Array.isArray(d.slips) ? ` · 조합 ${d.slips.length}개` : ''}`);
       } catch { msg('백업 글이 아니에요. 「기록 백업」으로 복사한 글을 그대로 붙여넣어 주세요.'); }
     };
-    $('#cc').onclick = () => { Object.keys(localStorage).filter(k => k.startsWith('c:')).forEach(k => localStorage.removeItem(k)); msg('캐시를 비웠어요. 다음 조회 때 새로 받아와요.'); };
+    $('#cc').onclick = () => { Store.over.clear(); Object.keys(localStorage).filter(k => k.startsWith('c:')).forEach(k => localStorage.removeItem(k)); msg('캐시를 비웠어요. 다음 조회 때 새로 받아와요.'); };
     let armed = false;
     $('#cl').onclick = () => { if (!armed) { armed = true; $('#cl').textContent = '한 번 더 누르면 삭제'; return; } Store.del('preds'); Store.del('odds'); msg('예측 기록을 지웠어요.'); $('#cl').textContent = '예측 기록 지우기'; armed = false; };
     if (window.SLUpdate) SLUpdate.status($('#updst'));
