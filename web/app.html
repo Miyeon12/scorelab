@@ -88,8 +88,8 @@ tr.val td:last-child{color:var(--limeInk);font-weight:900}
 .inl.two{grid-template-columns:84px minmax(0,1fr) minmax(0,1fr)}
 .inl label{font-size:12px;color:var(--sub)}
 .odds.two{grid-template-columns:repeat(2,minmax(0,1fr))}
-.spbar{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:4px;margin-bottom:10px}
-.spbar button{border:0;background:none;border-radius:10px;padding:9px 0;font-weight:700;color:var(--sub);display:flex;align-items:center;justify-content:center;gap:6px;min-height:44px}
+.spbar{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:4px;margin-bottom:10px}
+.spbar button{border:0;background:none;border-radius:10px;padding:9px 0;font-weight:700;color:var(--sub);display:flex;align-items:center;justify-content:center;gap:4px;min-height:44px}
 .spbar button span{font-size:17px;filter:grayscale(1);opacity:.6}
 .spbar button.on{background:var(--pitch);color:#fff}
 .spbar button.on span{filter:none;opacity:1}
@@ -258,6 +258,8 @@ body.hasbar #sheet{padding-bottom:80px}
 .ball{transition:transform .7s cubic-bezier(.3,.7,.3,1)}.ball .pl{stroke:#fff;stroke-width:2}.ball .bl{fill:#ff8a2a;stroke:#5a2b00;stroke-width:.8}
 .ball .pn{font-size:10px;font-weight:700;fill:#fff;paint-order:stroke;stroke:#0008;stroke-width:3}
 .pitch .ball .bl{fill:#fff;stroke:#222}
+.vcourt{background:#1f3f63}.vcourt .out{fill:#2b5a8a}.vcourt .fl{fill:#e39a4f;stroke:#fff;stroke-width:1.6}.vcourt>line{stroke:#fff;stroke-opacity:.8;stroke-width:1.2}.vcourt .net{stroke-width:3;stroke-opacity:1}
+.vcourt .vpt{font-size:34px;font-weight:900;fill:#fff;fill-opacity:.35}.vcourt .vs-h,.vcourt .vs-a{font-size:10px;font-weight:700;fill:#fff}.vcourt .ball .bl{fill:#ffd84a;stroke:#2a4b9b}
 .pop .ring{fill:none;stroke-width:3;animation:ring 1s ease-out forwards;transform-box:fill-box;transform-origin:center}
 .pop .plus{font-size:15px;font-weight:900;paint-order:stroke;stroke:#fff;stroke-width:3;animation:up 1.2s ease-out forwards}
 @keyframes ring{from{opacity:1;transform:scale(1)}to{opacity:0;transform:scale(4)}}

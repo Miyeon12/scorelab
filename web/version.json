@@ -1,6 +1,6 @@
 {
-  "v": 303,
-  "name": "3.0.3",
+  "v": 310,
+  "name": "3.1.0",
   "minApk": 9,
   "entry": "app.html",
   "scripts": [
@@ -12,7 +12,7 @@
     "update.js",
     "app.js"
   ],
-  "notes": "예측 계산 다듬기 · 모델 성적표 (리뷰 탭)",
+  "notes": "배구(V리그 남녀)·WKBL·컵대회 추가",
   "apk": {
     "vc": 9,
     "name": "3.1",

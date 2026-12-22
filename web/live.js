@@ -7,10 +7,10 @@ const Live = (() => {
   const rnd = (i, k) => { const x = Math.sin(i * 12.9898 + k * 78.233) * 43758.5453; return x - Math.floor(x); };
   const clampY = (y, a, b) => Math.max(a, Math.min(b, y));
   const secOf = t => { if (typeof t === 'number') return t * 60; const [m, x] = String(t || '0:0').split(':').map(Number); return (m || 0) * 60 + (x || 0); };
-  const qLab = p => { const s = String(p || '').toUpperCase(), n = parseInt((s.match(/\d+/) || [])[0]) || 0; if (/OVER|EXTRA/.test(s)) return 'OT' + (n > 1 ? n : ''); if (/QUARTER/.test(s)) return n + 'Q'; if (/FIRST/.test(s)) return '전반'; if (/SECOND/.test(s)) return '후반'; return s; };
+  const qLab = p => { const s = String(p || '').toUpperCase(), n = parseInt((s.match(/\d+/) || [])[0]) || 0; if (/OVER|EXTRA/.test(s)) return 'OT' + (n > 1 ? n : ''); if (/QUARTER/.test(s)) return n + 'Q'; if (/SET/.test(s)) return n + '세트'; if (/FIRST/.test(s)) return '전반'; if (/SECOND/.test(s)) return '후반'; return s; };
   // 농구 중계 시각(쿼터 경과)을 남은 시간으로
   const hoopClock = (q, t) => { const ot = /OVER|EXTRA/i.test(q || ''), left = Math.max(0, (ot ? 300 : 600) - secOf(t)); return `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`; };
-  const when = (sp, q, t) => sp === 'basketball' ? `${qLab(q)} ${hoopClock(q, t)}` : sp === 'soccer' ? socMin(q, t) : `${qLab(q)} ${t ?? ''}`;
+  const when = (sp, q, t) => sp === 'volleyball' ? qLab(q) : sp === 'basketball' ? `${qLab(q)} ${hoopClock(q, t)}` : sp === 'soccer' ? socMin(q, t) : `${qLab(q)} ${t ?? ''}`;
   const socMin = (q, t) => { const p = String(q || '').toUpperCase(), base = /EXTRA/.test(p) ? (/SECOND/.test(p) ? 105 : 90) : /SECOND/.test(p) ? 45 : 0, cap = base + (/EXTRA/.test(p) ? 15 : 45), m = base + (+t || 0); return m > cap ? `${cap}+${m - cap}'` : `${m}'`; };
   const nameMap = d => { const m = new Map(); [...(d.hp || []), ...(d.ap || [])].forEach(p => { m.set(String(p.cpPersonId), p.nameKo || p.name); m.set(String(p.personId), p.nameKo || p.name); }); return m; };
 
@@ -94,6 +94,38 @@ const Live = (() => {
     let side = hp.has(who) ? 'H' : ap.has(who) ? 'A' : null;
     return { side, who, act, text: String(e.text || '').trim(), q: e.period, time: e.time, goal: /득점|자책골/.test(act), own: /자책/.test(act) };
   }
+  // ───── 배구 ─────
+  // 홈 = 왼쪽 코트. 득점한 쪽의 반대편 코트에 공이 떨어진 걸로 그림
+  const volSvg = () => `<svg viewBox="0 0 280 150" class="vcourt" aria-label="배구 코트">
+    <rect x="1" y="1" width="278" height="148" rx="3" class="out"/>
+    <rect x="30" y="25" width="220" height="100" class="fl"/>
+    <line x1="103" y1="25" x2="103" y2="125"/><line x1="177" y1="25" x2="177" y2="125"/>
+    <line x1="140" y1="18" x2="140" y2="132" class="net"/>
+    <text x="85" y="142" text-anchor="middle" class="vs-h"></text><text x="195" y="142" text-anchor="middle" class="vs-a"></text>
+    <text x="85" y="78" text-anchor="middle" class="vpt vh"></text><text x="195" y="78" text-anchor="middle" class="vpt va"></text>
+    <g class="trail"></g><g class="pop"></g>
+    <g class="ball" transform="translate(140 75)"><circle r="8" class="pl"/><circle r="3.6" class="bl" cx="6" cy="-6"/><text class="pn" y="20" text-anchor="middle"></text></g>
+  </svg>`;
+  function volEv(e, d) {
+    const t = String(e.text || '').replace(/\s+/g, ' ').trim();
+    const side = d.hn && t.startsWith(d.hn + ' ') ? 'H' : d.an && t.startsWith(d.an + ' ') ? 'A' : null;
+    const rest = side ? t.slice((side === 'H' ? d.hn : d.an).length + 1) : t, parts = rest.split(' ');
+    const who = parts.length > 1 && parts[0] !== '팀' ? parts[0] : '', act = parts.slice(who ? 1 : 0).join(' ');
+    // 다음 문자중계는 랠리마다 '… 득점' 한 줄이 정확히 1점 (상대 범실은 '팀 득점'으로 따로 나옴)
+    const point = side && /득점$/.test(act) ? side : null;
+    const kind = !point ? '' : !who ? 'err' : /블로킹 득점/.test(act) ? 'blk' : /서브 득점/.test(act) ? 'ace' : 'atk';
+    return { side: point || side, who, act, text: t, q: e.period, time: null, pts: point ? 1 : 0, point, kind };
+  }
+  function volPos(ev, i) {
+    if (!ev.point) return null;
+    const left = ev.point === 'A'; // 원정 득점 → 홈(왼쪽) 코트에 떨어짐
+    return { x: (left ? 40 : 150) + rnd(i, 1) * 90, y: 32 + rnd(i, 2) * 86 };
+  }
+  function volCount(evs) {
+    const c = { H: { atk: 0, blk: 0, ace: 0, err: 0 }, A: { atk: 0, blk: 0, ace: 0, err: 0 } };
+    evs.forEach(e => { if (e.point) c[e.point][e.kind]++; });
+    return c;
+  }
   function socPos(ev, i) {
     if (!ev.side) return null;
     const right = (ev.side === 'H') !== ev.own; // 홈은 오른쪽으로 공격
@@ -114,7 +146,7 @@ const Live = (() => {
       el.className = 'sec card trk';
       st = { el, seen: 0, queue: [], timer: null, sp: d.sp, trail: [] };
       el.innerHTML = `<h2>실시간 중계 <em class="lv-at"></em></h2>
-        <div class="trk-stage">${d.sp === 'basketball' ? courtSvg() : d.sp === 'baseball' ? diamondSvg() : pitchSvg()}</div>
+        <div class="trk-stage">${d.sp === 'basketball' ? courtSvg() : d.sp === 'baseball' ? diamondSvg() : d.sp === 'volleyball' ? volSvg() : pitchSvg()}</div>
         <div class="lgd" style="margin:6px 2px 0"><span><i style="background:${HC}"></i>${esc(d.hn)} (홈)</span><span><i style="background:${AC}"></i>${esc(d.an)} (원정)</span></div>
         <div class="trk-now"></div><div class="trk-extra"></div>
         <details class="trk-feed-box" open><summary class="sub">문자중계</summary><div class="trk-feed"></div></details>
@@ -151,8 +183,9 @@ const Live = (() => {
     const at = new Date(d.at);
     st.el.querySelector('.lv-at').textContent = `${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}:${String(at.getSeconds()).padStart(2, '0')} 기준`;
     if (d.sp === 'baseball') return updBase(st, f, d);
-    const evs = d.text.map(e => d.sp === 'basketball' ? hoopEv(e, d) : socEv(e, d));
-    const posOf = (ev, i) => d.sp === 'basketball' ? hoopPos(ev, i) : socPos(ev, i);
+    const vol = d.sp === 'volleyball';
+    const evs = d.text.map(e => d.sp === 'basketball' ? hoopEv(e, d) : vol ? volEv(e, d) : socEv(e, d));
+    const posOf = (ev, i) => d.sp === 'basketball' ? hoopPos(ev, i) : vol ? volPos(ev, i) : socPos(ev, i);
     const fresh = st.seen === 0;
     const newOnes = evs.slice(st.seen).map((ev, k) => ({ ev, i: st.seen + k }));
     st.seen = evs.length;
@@ -173,7 +206,19 @@ const Live = (() => {
     }
     // 아래 정보
     const ex = st.el.querySelector('.trk-extra');
-    if (d.sp === 'basketball') {
+    if (vol) {
+      const svg = st.el.querySelector('svg'), n = f.fixture.status.period || 0, sets = [1, 2, 3, 4, 5].filter(k => k <= Math.max(3, n) || d.hs['set' + k] || d.as['set' + k]);
+      const cp = f.fixture.status.pts;
+      svg.querySelector('.vs-h').textContent = `${d.hn} ${f.goals.home ?? 0}세트`; svg.querySelector('.vs-a').textContent = `${f.goals.away ?? 0}세트 ${d.an}`;
+      svg.querySelector('.vh').textContent = cp ? cp[0] : ''; svg.querySelector('.va').textContent = cp ? cp[1] : '';
+      const c = volCount(evs), row = (k, lab) => `<div class="sb"><b>${c.H[k]}</b><span>${lab}</span><b>${c.A[k]}</b></div>`;
+      const cell = (o, k) => { const v = o['set' + k]; return v || v === 0 && (d.hs['set' + k] || d.as['set' + k]) ? v : '-'; };
+      ex.innerHTML = `<table class="ls"><thead><tr><th></th>${sets.map(k => `<th>${k}세트</th>`).join('')}<th>세트</th></tr></thead><tbody>
+        <tr><td><span class="dot" style="background:${HC}"></span>${esc(d.hn)}</td>${sets.map(k => `<td>${cell(d.hs, k)}</td>`).join('')}<td><b>${f.goals.home ?? '-'}</b></td></tr>
+        <tr><td><span class="dot" style="background:${AC}"></span>${esc(d.an)}</td>${sets.map(k => `<td>${cell(d.as, k)}</td>`).join('')}<td><b>${f.goals.away ?? '-'}</b></td></tr></tbody></table>
+        ${row('atk', '공격 득점')}${row('blk', '블로킹 득점')}${row('ace', '서브 에이스')}${row('err', '상대 범실로 얻은 점수')}
+        <p class="sub" style="margin:4px 0 0">문자중계에서 센 숫자라 공식 기록과 조금 다를 수 있어요.</p>`;
+    } else if (d.sp === 'basketball') {
       const oc = onCourt(d, evs);
       const qs = ['quarter1', 'quarter2', 'quarter3', 'quarter4'].concat(d.hs.extra != null ? ['extra'] : []);
       ex.innerHTML = `<table class="ls"><thead><tr><th></th>${qs.map(q => `<th>${q === 'extra' ? 'OT' : q.slice(-1) + 'Q'}</th>`).join('')}<th>합</th></tr></thead><tbody>
@@ -185,7 +230,7 @@ const Live = (() => {
       const pos = d.th.possession != null ? `<div class="poss"><div style="width:${d.th.possession}%;background:${HC}">${d.th.possession}%</div><div style="width:${100 - d.th.possession}%;background:${AC}">${100 - d.th.possession}%</div></div><p class="sub" style="text-align:center;margin:2px 0 6px">점유율</p>` : '';
       ex.innerHTML = pos + s('sht', '슈팅') + s('sog', '유효슈팅') + s('ck', '코너킥') + s('fo', '파울') + s('off', '오프사이드') + s('yel', '경고') + s('red', '퇴장');
     }
-    feed(st, evs.slice(-14).reverse().map(ev => ({ c: ev.side === 'H' ? HC : ev.side === 'A' ? AC : '', t: ev.text, q: when(d.sp, ev.q, ev.time), hot: ev.pts || ev.goal })));
+    feed(st, (vol ? evs.filter(ev => ev.side || /세트|작전/.test(ev.text)) : evs).slice(-14).reverse().map(ev => ({ c: ev.side === 'H' ? HC : ev.side === 'A' ? AC : '', t: ev.text, q: when(d.sp, ev.q, ev.time), hot: ev.pts || ev.goal })));
   }
   function feed(st, rows) {
     st.el.querySelector('.trk-feed').innerHTML = rows.length ? rows.map(r => `<div class="fd${r.hot ? ' hot' : ''}"><span class="dot" style="background:${r.c || 'var(--line)'}"></span><span>${esc(r.t)}</span><em>${esc(r.q)}</em></div>`).join('') : '<p class="sub">아직 중계가 없어요.</p>';
@@ -229,7 +274,7 @@ const Live = (() => {
     const H = d.hn, A = d.an, gh = f.goals.home ?? 0, ga = f.goals.away ?? 0, diff = gh - ga, L = [];
     const lead = diff > 0 ? H : diff < 0 ? A : null, wp = diff >= 0 ? c.H : c.A;
     const favNow = c.H >= c.A ? ['H', H, c.H] : ['A', A, c.A];
-    let title = lead ? `${lead} ${Math.abs(diff)}${d.sp === 'soccer' ? '골' : '점'} 리드 · 승리 확률 ${pct(lead === H ? c.H : c.A)}` : `동점 · ${favNow[1]} 쪽 ${pct(favNow[2])}`;
+    let title = lead ? `${lead} ${Math.abs(diff)}${d.sp === 'soccer' ? '골' : d.sp === 'volleyball' ? '세트' : '점'} 리드 · 승리 확률 ${pct(lead === H ? c.H : c.A)}` : `동점 · ${favNow[1]} 쪽 ${pct(favNow[2])}`;
     void wp;
     if (pre && pre.H != null) {
       const pf = pre.H >= pre.A ? ['H', H, pre.H] : ['A', A, pre.A];
@@ -249,6 +294,16 @@ const Live = (() => {
       if (played > 240 && P && P.tot) { const pace = (gh + ga) / played * (per > 4 ? 2400 + (per - 4) * 300 : 2400); L.push(['=', `지금 페이스면 총점 약 ${pace.toFixed(0)}점 (경기 전 예상 ${P.tot.toFixed(0)}점)`]); }
       const nm = nameMap(d), top = (arr, side) => { const p = [...arr].sort((x, y) => (y.pts || 0) - (x.pts || 0))[0]; if (p && p.pts) L.push([side, `${side === 'H' ? H : A} 최다 득점 ${nm.get(String(p.personId)) || ''} ${p.pts}점${p.reb ? ` ${p.reb}리바` : ''}${p.ast ? ` ${p.ast}어시` : ''}`]); };
       top(d.hps, 'H'); top(d.aps, 'A');
+    } else if (d.sp === 'volleyball') {
+      const evs = d.text.map(e => volEv(e, d)), pts = evs.filter(e => e.point), cp = f.fixture.status.pts;
+      if (cp) L.push([cp[0] > cp[1] ? 'H' : cp[0] < cp[1] ? 'A' : '=', `${f.fixture.status.period}세트 ${H} ${cp[0]} : ${cp[1]} ${A}`]);
+      const last = pts.slice(-10), rh = last.filter(e => e.point === 'H').length;
+      if (last.length >= 6) L.push([rh > last.length - rh ? 'H' : rh < last.length - rh ? 'A' : '=', `최근 ${last.length}점 ${H} ${rh} : ${last.length - rh} ${A}${Math.abs(2 * rh - last.length) >= 4 ? ` — ${rh * 2 > last.length ? H : A} 흐름이에요` : ''}`]);
+      let run = 0, who = null; for (let i = pts.length - 1; i >= 0; i--) { if (!who) who = pts[i].point; if (pts[i].point !== who) break; run++; }
+      if (run >= 3) L.push([who, `${who === 'H' ? H : A} ${run}연속 득점 중`]);
+      const c = volCount(evs), cmp = (k, lab, hi = true) => { const x = c.H[k], y = c.A[k]; if (x + y) L.push([x === y ? '=' : (x > y) === hi ? 'H' : 'A', `${lab} ${H} ${x} : ${y} ${A}`]); };
+      cmp('blk', '블로킹 득점'); cmp('ace', '서브 에이스'); cmp('err', '상대 범실로 얻은 점수');
+      if (P && P.mu != null) L.push(['=', `경기 전 랠리 승률 예상 ${H} ${pct(P.mu)} · 실제 ${pts.length ? pct(pts.filter(e => e.point === 'H').length / pts.length) : '-'}`]);
     } else if (d.sp === 'baseball') {
       const g = d.ground || {}, on = [1, 2, 3].filter(n => g['base' + n]);
       const half = String(g.lastPeriod || ''), att = half[0] === 'B' ? H : A;

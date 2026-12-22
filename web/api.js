@@ -21,10 +21,14 @@ const Api = (() => {
     39: 'soccer/eng.1', 140: 'soccer/esp.1', 135: 'soccer/ita.1', 78: 'soccer/ger.1', 61: 'soccer/fra.1', 2: 'soccer/uefa.champions', 3: 'soccer/uefa.europa',
     88: 'soccer/ned.1', 94: 'soccer/por.1', 40: 'soccer/eng.2', 98: 'soccer/jpn.1',
     1001: 'basketball/nba', 1002: 'basketball/euroleague', 1003: 'basketball/acb',
-    2001: 'baseball/mlb'
+    2001: 'baseball/mlb',
+    // 컵대회 (ESPN)
+    45: 'soccer/eng.fa', 48: 'soccer/eng.league_cup', 143: 'soccer/esp.copa_del_rey', 81: 'soccer/ger.dfb_pokal', 137: 'soccer/ita.coppa_italia',
+    66: 'soccer/fra.coupe_de_france', 848: 'soccer/uefa.europa.conf', 17: 'soccer/afc.champions'
   };
   // 한국 리그: 다음 스포츠 일정 API (앱 안의 /proxy 중계로 받음)
-  const NV = { 292: ['kl', 'kfootball', 'soccer'], 293: ['kl2', 'kfootball', 'soccer'], 1004: ['kbl', 'basketball', 'basketball'], 2002: ['kbo', 'kbaseball', 'baseball'] };
+  const NV = { 292: ['kl', 'kfootball', 'soccer'], 293: ['kl2', 'kfootball', 'soccer'], 1004: ['kbl', 'basketball', 'basketball'], 1005: ['wkbl', 'basketball', 'basketball'], 2002: ['kbo', 'kbaseball', 'baseball'],
+    3001: ['vl', 'volleyball', 'volleyball'], 3002: ['wvl', 'volleyball', 'volleyball'] };
   const DMAPI = 'https://sports.daum.net/api/arms/SPORTS_SCHEDULE';
   const sportOf = lid => NV[lid] ? NV[lid][2] : (PATH[lid] || 'soccer/').split('/')[0];
   const has = lid => !!(PATH[lid] || NV[lid]);
@@ -189,7 +193,7 @@ const Api = (() => {
   let ngDirty = false;
   setInterval(() => { if (ngDirty) { const ks = Object.keys(ng); if (ks.length > 3000) ks.slice(0, ks.length - 2000).forEach(k => delete ng[k]); Store.set('ng', ng); ngDirty = false; } }, 3000);
   // 시즌 키: 농구는 가을에 시작하는 '20262027' 형식, 나머지는 연도
-  const seasonKey = (lid, d) => { const y = +d.slice(0, 4), m = +d.slice(5, 7); return NV[lid][2] === 'basketball' ? (m >= 8 ? `${y}${y + 1}` : `${y - 1}${y}`) : `${y}`; };
+  const seasonKey = (lid, d) => { const y = +d.slice(0, 4), m = +d.slice(5, 7); return NV[lid][2] === 'basketball' || NV[lid][2] === 'volleyball' ? (m >= 8 ? `${y}${y + 1}` : `${y - 1}${y}`) : `${y}`; };
   const dmRaw = (lid, from, to, sk = true) => `${DMAPI}?leagueCode=${NV[lid][0]}&fromDate=${compact(from)}&toDate=${compact(to)}` + (sk ? `&seasonKey=${seasonKey(lid, to)}` : '');
   const nvUrl = (lid, from, to) => '/proxy?u=' + encodeURIComponent(dmRaw(lid, from, to));
   const nvList = d => { const s = d?.document?.schedule; return s && typeof s === 'object' ? Object.values(s).flat() : null; };
@@ -236,7 +240,7 @@ const Api = (() => {
     const tm = side => ({ id: lid * 1e10 + (+g[side + 'TeamId'] || h53(String(g[side + 'TeamName'])) % 1e9), name: g[side + 'TeamName'] || '?', logo: String(g[side + 'TeamImageUrl'] || '').replace(/^http:/, 'https:') });
     const gh = started ? nvNum(g.homeResult) : null, ga = started ? nvNum(g.awayResult) : null;
     const period = parseInt((pt.match(/\d+/) || [])[0]) || 0;
-    const label = s === 'LIVE' && pt ? (sport === 'baseball' && period ? `${period}회` : sport === 'basketball' && period ? `${period}Q` : pt) : '';
+    const label = s === 'LIVE' && pt ? (sport === 'baseball' && period ? `${period}회` : sport === 'basketball' && period ? `${period}Q` : sport === 'volleyball' && period ? `${period}세트` : pt) : '';
     const f = {
       sport,
       fixture: { id, date: dt, timestamp: ts, status: { short: s, long: label || s, elapsed: null, detail: label, period, clock: '' }, venue: { name: g.fieldName || '' } },
@@ -274,7 +278,7 @@ const Api = (() => {
     const st = f.fixture.status;
     // 다음은 경기가 끝나도 한동안 '진행 중'으로 둬서, 문자중계의 종료 문구로 먼저 끝냄
     const lastTx = String(text[text.length - 1]?.text || ''), gh0 = f.goals.home, ga0 = f.goals.away;
-    if (st.short !== 'FT' && gh0 != null && (/경기\s*종료/.test(lastTx) || (sp === 'basketball' && /게임\s*종료/.test(lastTx) && QORD(g.periodType) >= 4 && gh0 !== ga0))) {
+    if (st.short !== 'FT' && gh0 != null && (/경기\s*종료/.test(lastTx) || (sp === 'volleyball' && /세트\s*종료/.test(lastTx) && Math.max(gh0, ga0) >= 3) || (sp === 'basketball' && /게임\s*종료/.test(lastTx) && QORD(g.periodType) >= 4 && gh0 !== ga0))) {
       st.short = 'FT'; st.long = st.detail = '경기 종료';
       f.teams.home.winner = gh0 > ga0; f.teams.away.winner = ga0 > gh0;
     }
@@ -290,6 +294,10 @@ const Api = (() => {
     if (sp === 'soccer' && live) { // 다음은 후반을 0분부터 다시 셈
       const pt = String(g.periodType || '').toUpperCase(), base = /EXTRA/.test(pt) ? (/SECOND/.test(pt) ? 105 : 90) : /SECOND/.test(pt) ? 45 : 0;
       st.elapsed = st.short === 'HT' ? 45 : base + Math.round(lastT / 60) || null;
+    }
+    if (sp === 'volleyball') { // 세트 스코어 + 지금 세트 점수
+      const n = parseInt((String(g.periodType || '').match(/\d+/) || [])[0]) || 0;
+      if (live && n) { st.period = n; st.pts = [+(g.homeScore?.['set' + n] || 0), +(g.awayScore?.['set' + n] || 0)]; st.long = st.detail = `${n}세트 ${st.pts[0]}:${st.pts[1]}`; }
     }
     if (sp === 'baseball') {
       const lp = String(g.liveData?.ground?.lastPeriod || text[text.length - 1]?.period || '');
@@ -502,6 +510,13 @@ const Api = (() => {
     const sp = NV[lid][2];
     const rows = L.map(x => {
       const r = x.rank || {}, st = x.stat || {}, gp = r.game || st.gp || 0;
+      if (sp === 'volleyball') { // 배구: 세트 득실(경기당) + 점수 득실 비율, 승점
+        const ws = st.wset ?? null, ls = st.lset ?? null;
+        return { rank: r.rank, team: { id: lid * 1e10 + x.teamId, name: x.shortNameKo || x.name, logo: String(x.imageUrl || '').replace(/^http:/, 'https:') },
+          points: r.pts ?? null, pf: gp && ws != null ? ws / gp : null, pa: gp && ls != null ? ls / gp : null, ws, ls, sr: ls ? ws / ls : null,
+          ps: st.pts && st.lpts ? st.pts / (st.pts + st.lpts) : null, pr: st.lpts ? st.pts / st.lpts : null, wpct: r.wpct ?? null, gb: null, streak: r.streak || '',
+          all: { played: gp, win: r.win ?? 0, draw: 0, lose: r.loss ?? 0 } };
+      }
       const pf = sp === 'basketball' ? st.ptsAvg : sp === 'baseball' ? (gp ? st.batR / gp : null) : (gp ? (r.gf ?? st.gf) / gp : null);
       const pa = sp === 'basketball' ? st.lostPtsAvg : sp === 'baseball' ? (gp ? st.pitR / gp : null) : (gp ? (r.ga ?? st.ga) / gp : null);
       return { rank: r.rank, team: { id: lid * 1e10 + x.teamId, name: x.shortNameKo || x.name, logo: String(x.imageUrl || '').replace(/^http:/, 'https:') },

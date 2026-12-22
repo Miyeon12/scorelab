@@ -8,6 +8,14 @@ const App = (() => {
     { id: 61, ko: '리그 1', c: '프랑스', on: 1 },
     { id: 2, ko: '챔피언스리그', c: 'UEFA', on: 1 },
     { id: 3, ko: '유로파리그', c: 'UEFA', on: 0 },
+    { id: 848, ko: '컨퍼런스리그', c: 'UEFA', on: 0 },
+    { id: 17, ko: 'AFC 챔피언스리그', c: '아시아 · K리그 팀 출전', on: 0 },
+    { id: 45, ko: 'FA컵', c: '잉글랜드 컵', on: 0 },
+    { id: 48, ko: '카라바오컵', c: '잉글랜드 리그컵', on: 0 },
+    { id: 143, ko: '코파 델 레이', c: '스페인 컵', on: 0 },
+    { id: 81, ko: 'DFB 포칼', c: '독일 컵', on: 0 },
+    { id: 137, ko: '코파 이탈리아', c: '이탈리아 컵', on: 0 },
+    { id: 66, ko: '쿠프 드 프랑스', c: '프랑스 컵', on: 0 },
     { id: 88, ko: '에레디비시', c: '네덜란드', on: 0 },
     { id: 94, ko: '프리메이라리가', c: '포르투갈', on: 0 },
     { id: 40, ko: '챔피언십', c: '잉글랜드 2부', on: 0 },
@@ -18,16 +26,19 @@ const App = (() => {
     { id: 1002, sp: 'basketball', ko: '유로리그', c: '유럽', on: 0 },
     { id: 1003, sp: 'basketball', ko: 'ACB', c: '스페인', on: 0 },
     { id: 1004, sp: 'basketball', ko: 'KBL', c: '한국 · 다음', on: 1 },
+    { id: 1005, sp: 'basketball', ko: 'WKBL', c: '한국 여자농구 · 다음', on: 1 },
     { id: 2001, sp: 'baseball', ko: 'MLB', c: '미국 · 3~10월', on: 1 },
     { id: 2002, sp: 'baseball', ko: 'KBO', c: '한국 · 다음 · 3~10월', on: 1 },
-    { id: 2003, sp: 'baseball', ko: 'NPB', c: '일본 · 데이터 준비 중', on: 0, na: 1 }
+    { id: 2003, sp: 'baseball', ko: 'NPB', c: '일본 · 무료 데이터 출처 없음', on: 0, na: 1 },
+    { id: 3001, sp: 'volleyball', ko: 'V리그 남자부', c: '한국 · 다음 · 10~4월', on: 1 },
+    { id: 3002, sp: 'volleyball', ko: 'V리그 여자부', c: '한국 · 다음 · 10~4월', on: 1 }
   ];
   LEAGUES.forEach(l => { l.sp = l.sp || 'soccer'; });
-  const SPORTS = [['soccer', '축구', '⚽'], ['basketball', '농구', '🏀'], ['baseball', '야구', '⚾']];
+  const SPORTS = [['soccer', '축구', '⚽'], ['basketball', '농구', '🏀'], ['baseball', '야구', '⚾'], ['volleyball', '배구', '🏐']];
   const SPKO = Object.fromEntries(SPORTS.map(x => [x[0], x[1]]));
   const LSP = Object.fromEntries(LEAGUES.map(l => [l.id, l.sp]));
   const spOf = f => f.sport || LSP[f.league?.id] || 'soccer';
-  const unit = sp => sp === 'soccer' ? '골' : '점';
+  const unit = sp => sp === 'soccer' ? '골' : sp === 'volleyball' ? '세트' : '점';
   const LKO = Object.fromEntries(LEAGUES.map(l => [l.id, l.ko]));
   const ORDER = Object.fromEntries(LEAGUES.map((l, i) => [l.id, i]));
 
@@ -38,7 +49,7 @@ const App = (() => {
   // 새로 생긴 기본 리그는 한 번만 켜줌 (사용자가 끈 건 다시 안 켬)
   const known = new Set(S.known || LEAGUES.filter(l => l.sp === 'soccer').map(l => l.id));
   const fresh = LEAGUES.filter(l => l.on && !known.has(l.id)).map(l => l.id);
-  if (fresh.length || !S.known || S.v < 3) { S = { ...S, v: 3, leagues: [...new Set([...S.leagues, ...fresh])], known: LEAGUES.map(l => l.id) }; Store.set('settings', S); }
+  if (fresh.length || !S.known || S.v < 3) { S = { ...S, v: Math.max(S.v || 0, 3), leagues: [...new Set([...S.leagues, ...fresh])], known: LEAGUES.map(l => l.id) }; Store.set('settings', S); }
   // v2.1: 한국 리그(K리그1·KBL·KBO)를 기존 사용자에게도 한 번 켜줌
   if ((S.v || 0) < 4) { S = { ...S, v: 4, leagues: [...new Set([...S.leagues, 292, 1004, 2002])] }; Store.set('settings', S); }
   // v3.1: 목록 갱신 기본 15초 (예전 기본 60초였던 경우만)
@@ -160,7 +171,7 @@ const App = (() => {
   // 추천 등급: 기대값 + 최소 확률
   const kelly = o => o.ev / (o.odd - 1);
   // 모델 성적표: 지난 시즌 경기를 경기 전 시점으로 되돌려 예측한 결과 (scratchpad bt/report.js로 생성)
-  const REPORT = [{"lg":"프리미어리그","season":"25-26","sp":"soccer","n":344,"model":0.485,"base":0.419,"wpct":0.477,"on":246,"modelO":0.443,"market":0.463,"bets":80,"roi":-0.11,"ci":0.295},{"lg":"라리가","season":"25-26","sp":"soccer","n":343,"model":0.519,"base":0.496,"wpct":0.466,"on":236,"modelO":0.521,"market":0.538,"bets":101,"roi":-0.086,"ci":0.261},{"lg":"K리그1","season":"2026","sp":"soccer","n":209,"model":0.392,"base":0.354,"wpct":0.364},{"lg":"NBA","season":"25-26","sp":"basketball","n":1183,"model":0.683,"base":0.553,"wpct":0.676,"on":467,"modelO":0.668,"market":0.694,"bets":169,"roi":0.099,"ci":0.205},{"lg":"KBL","season":"25-26","sp":"basketball","n":253,"model":0.628,"base":0.553,"wpct":0.628},{"lg":"MLB","season":"2026","sp":"baseball","n":2384,"model":0.536,"base":0.527,"wpct":0.54,"on":688,"modelO":0.549,"market":0.565,"bets":338,"roi":-0.011,"ci":0.121},{"lg":"KBO","season":"2026","sp":"baseball","n":684,"model":0.554,"base":0.518,"wpct":0.556}];
+  const REPORT = [{"lg": "프리미어리그", "season": "25-26", "sp": "soccer", "n": 344, "model": 0.485, "base": 0.419, "wpct": 0.477, "on": 246, "modelO": 0.443, "market": 0.463, "bets": 80, "roi": -0.11, "ci": 0.295}, {"lg": "라리가", "season": "25-26", "sp": "soccer", "n": 343, "model": 0.519, "base": 0.496, "wpct": 0.466, "on": 236, "modelO": 0.521, "market": 0.538, "bets": 101, "roi": -0.086, "ci": 0.261}, {"lg": "K리그1", "season": "2026", "sp": "soccer", "n": 209, "model": 0.392, "base": 0.354, "wpct": 0.364}, {"lg": "NBA", "season": "25-26", "sp": "basketball", "n": 1183, "model": 0.683, "base": 0.553, "wpct": 0.676, "on": 467, "modelO": 0.668, "market": 0.694, "bets": 169, "roi": 0.099, "ci": 0.205}, {"lg": "KBL", "season": "25-26", "sp": "basketball", "n": 253, "model": 0.628, "base": 0.553, "wpct": 0.628}, {"lg": "WKBL", "season": "25-26", "sp": "basketball", "n": 80, "model": 0.662, "base": 0.6, "wpct": 0.613}, {"lg": "MLB", "season": "2026", "sp": "baseball", "n": 2384, "model": 0.536, "base": 0.527, "wpct": 0.54, "on": 688, "modelO": 0.549, "market": 0.565, "bets": 338, "roi": -0.011, "ci": 0.121}, {"lg": "KBO", "season": "2026", "sp": "baseball", "n": 684, "model": 0.554, "base": 0.518, "wpct": 0.556}, {"lg": "V리그 남자부", "season": "25-26", "sp": "volleyball", "n": 115, "model": 0.635, "base": 0.557, "wpct": 0.617}, {"lg": "V리그 여자부", "season": "25-26", "sp": "volleyball", "n": 115, "model": 0.635, "base": 0.583, "wpct": 0.574}];
   function reportCard(sp) {
     const rows = REPORT.filter(r => !sp || r.sp === sp), f = v => v == null ? '-' : Math.round(v * 100) + '%';
     if (!rows.length) return '';
@@ -291,7 +302,7 @@ const App = (() => {
   function bindSport(again) {
     document.querySelectorAll('[data-sp]').forEach(b => b.onclick = () => { if (S.sport === b.dataset.sp) return; S.sport = b.dataset.sp; save(); again(); });
   }
-  const emptyMsg = () => { const m = new Date().getMonth() + 1; return S.sport === 'baseball' && (m < 3 || m > 10) ? '지금은 야구 비시즌이에요 (KBO·MLB 3~10월).' : '켜 둔 리그에 이 날 일정이 없어요.'; };
+  const emptyMsg = () => { const m = new Date().getMonth() + 1; return S.sport === 'baseball' && (m < 3 || m > 10) ? '지금은 야구 비시즌이에요 (KBO·MLB 3~10월).' : S.sport === 'volleyball' && m > 4 && m < 10 ? '지금은 배구 비시즌이에요 (V리그 10~4월).' : '켜 둔 리그에 이 날 일정이 없어요.'; };
 
   const lastScore = new Map();
   // ───── 내 팀 (즐겨찾기) ─────
@@ -341,6 +352,7 @@ const App = (() => {
     const s = f.fixture.status, sp = spOf(f);
     if (s.short === 'HT') return sp === 'soccer' ? 'HT' : '하프';
     if (sp === 'basketball') return s.period ? `${s.period > 4 ? 'OT' + (s.period - 4 > 1 ? s.period - 4 : '') : s.period + 'Q'} ${s.clock || ''}`.trim() : 'LIVE';
+    if (sp === 'volleyball') return s.period ? `${s.period}세트${s.pts ? ` ${s.pts[0]}:${s.pts[1]}` : ''}` : 'LIVE';
     if (sp === 'baseball') return s.period ? `${s.period}회${/bot|bottom|end/i.test(s.detail) ? '말' : '초'}` : 'LIVE';
     return (s.elapsed || 0) + "'";
   }
@@ -363,7 +375,7 @@ const App = (() => {
     return `<div class="obr">${grp(soc ? '승무패' : '승패', x12, true)}<div class="og2">${grp(hcT, hc)}${grp('언더·오버', ouRows)}</div></div>`;
   }
 
-  const SPI = { soccer: '⚽', basketball: '🏀', baseball: '⚾' };
+  const SPI = { soccer: '⚽', basketball: '🏀', baseball: '⚾', volleyball: '🏐' };
   function grouped(list) {
     const mine = list.filter(favGame).sort((a, b) => (isLive(b) - isLive(a)) || a.fixture.timestamp - b.fixture.timestamp);
     const pin = mine.length ? `<section class="lgc myt"><div class="lgh2"><span class="lgi">⭐</span><b>내 팀</b><span>${mine.length}경기</span></div>${mine.map(matchRow).join('')}</section>` : '';
@@ -480,6 +492,7 @@ const App = (() => {
     const sp = spOf(f);
     if (sp === 'basketball') return Model.predictHoops({ fixture: f, homeFx: d.homeFx, awayFx: d.awayFx, table: d.table, inj: d.hinj, mkt: Api.xodds(f.fixture.id) });
     if (sp === 'baseball') return Model.predictBase({ fixture: f, homeFx: d.homeFx, awayFx: d.awayFx, table: d.table });
+    if (sp === 'volleyball') return Model.predictVolley({ fixture: f, homeFx: d.homeFx, awayFx: d.awayFx, table: d.table });
     return Model.predict({ fixture: f, homeFx: d.homeFx, awayFx: d.awayFx, injuries: d.inj || [], homeLineups: d.homeLineups || [], awayLineups: d.awayLineups || [], confirmed: d.confirmed || null, table: d.table });
   }
   // 예정 경기는 화면에 띄워두는 동안 가볍게 미리 예측 (최근 경기만, 라인업 제외)
@@ -566,13 +579,13 @@ const App = (() => {
       if (want !== tLid || tab !== 'table') return;
       const groups = (st?.[0]?.league?.standings || []).filter(g => g && g.length);
       if (!groups.length) throw new Error('순위표가 아직 없어요.');
-      const soc = S.sport === 'soccer', off = !!st[0].league.official || !Api.isKor || true;
+      const soc = S.sport === 'soccer', vol = S.sport === 'volleyball', off = !!st[0].league.official || !Api.isKor || true;
       const all = groups.flat(), gnames = [...new Set(all.map(r => r.grp || ''))];
       const f3 = x => x == null ? '-' : x.toFixed(3).replace(/^0/, '');
       const GK = { East: '동부', West: '서부', AL: '아메리칸리그', NL: '내셔널리그', 'Eastern Conference': '동부', 'Western Conference': '서부', 'American League': '아메리칸리그', 'National League': '내셔널리그' };
-      $('#list').innerHTML = gnames.map(gn => { const rows = all.filter(r => (r.grp || '') === gn).sort((a, b) => (a.rank ?? 99) - (b.rank ?? 99) || (b.wpct ?? 0) - (a.wpct ?? 0)); const n = rows.length; return `${gn && gnames.length > 1 ? `<div class="grph">${esc(GK[gn] || gn)}</div>` : ''}<div class="card tbl"><table class="stand"><thead><tr><th>#</th><th>팀</th><th>경기</th><th>승</th>${soc ? '<th>무</th>' : ''}<th>패</th>${soc ? '<th>득실</th><th>승점</th>' : '<th>승률</th><th>차</th>'}</tr></thead><tbody>
-        ${rows.map((r, i) => { const rk = r.rank ?? i + 1, zone = soc ? (rk <= 3 ? 'z1' : rk > n - 2 ? 'z3' : '') : (rk <= Math.ceil(n / 2) ? 'z1' : ''); return `<tr class="${zone}"><td><span class="rk2">${rk}</span></td><td class="tn">${r.team.logo ? `<img class="logo" src="${esc(r.team.logo)}" alt="" loading="lazy">` : ''}<span>${esc(tn(r.team))}</span>${r.streak ? `<em>${esc(r.streak)}</em>` : ''}</td><td>${r.all?.played ?? '-'}</td><td>${r.all?.win ?? '-'}</td>${soc ? `<td>${r.all?.draw ?? '-'}</td>` : ''}<td>${r.all?.lose ?? '-'}</td>${soc ? `<td>${r.goalsDiff > 0 ? '+' : ''}${r.goalsDiff ?? '-'}</td><td><b>${r.points ?? '-'}</b></td>` : `<td><b>${f3(r.wpct)}</b></td><td>${r.gb ?? '-'}</td>`}</tr>`; }).join('')}
-      </tbody></table></div>`; }).join('') + `<p class="disc">${soc ? '초록 = 상위권 · 빨강 = 강등권 근처' : '초록 = 상위 절반'} · 승부 예측에 이 순위표의 득실이 쓰여요.</p>`;
+      $('#list').innerHTML = gnames.map(gn => { const rows = all.filter(r => (r.grp || '') === gn).sort((a, b) => (a.rank ?? 99) - (b.rank ?? 99) || (b.wpct ?? 0) - (a.wpct ?? 0)); const n = rows.length; return `${gn && gnames.length > 1 ? `<div class="grph">${esc(GK[gn] || gn)}</div>` : ''}<div class="card tbl"><table class="stand"><thead><tr><th>#</th><th>팀</th><th>경기</th><th>승</th>${soc ? '<th>무</th>' : ''}<th>패</th>${soc ? '<th>득실</th><th>승점</th>' : vol ? '<th>승점</th><th>세트율</th>' : '<th>승률</th><th>차</th>'}</tr></thead><tbody>
+        ${rows.map((r, i) => { const rk = r.rank ?? i + 1, zone = soc ? (rk <= 3 ? 'z1' : rk > n - 2 ? 'z3' : '') : (rk <= Math.ceil(n / 2) ? 'z1' : ''); return `<tr class="${zone}"><td><span class="rk2">${rk}</span></td><td class="tn">${r.team.logo ? `<img class="logo" src="${esc(r.team.logo)}" alt="" loading="lazy">` : ''}<span>${esc(tn(r.team))}</span>${r.streak ? `<em>${esc(r.streak)}</em>` : ''}</td><td>${r.all?.played ?? '-'}</td><td>${r.all?.win ?? '-'}</td>${soc ? `<td>${r.all?.draw ?? '-'}</td>` : ''}<td>${r.all?.lose ?? '-'}</td>${soc ? `<td>${r.goalsDiff > 0 ? '+' : ''}${r.goalsDiff ?? '-'}</td><td><b>${r.points ?? '-'}</b></td>` : vol ? `<td><b>${r.points ?? '-'}</b></td><td>${r.sr != null ? r.sr.toFixed(2) : '-'}</td>` : `<td><b>${f3(r.wpct)}</b></td><td>${r.gb ?? '-'}</td>`}</tr>`; }).join('')}
+      </tbody></table></div>`; }).join('') + `<p class="disc">${soc ? '초록 = 상위권 · 빨강 = 강등권 근처' : '초록 = 상위 절반'}${vol ? ' · 세트율 = 딴 세트 ÷ 잃은 세트' : ''} · 승부 예측에 이 순위표의 득실이 쓰여요.</p>`;
       void off;
     } catch (e) { $('#list').innerHTML = errBox(e); }
   }
@@ -1088,7 +1101,7 @@ const App = (() => {
       <div class="sec card rec lvrec" id="liveRec" style="display:none"></div>
       <div class="sec card rec" id="recSec"></div>
       <div id="luSlot">${soc && cur.live ? Live.lineup(cur.live) : ''}</div>
-      ${soc ? soccerSecs(f, p, fid, lv, fin) : sp === 'basketball' ? hoopSecs(f, p) : baseSecs(f, p)}
+      ${soc ? soccerSecs(f, p, fid, lv, fin) : sp === 'basketball' ? hoopSecs(f, p) : sp === 'volleyball' ? volSecs(f, p) : baseSecs(f, p)}
     </div>
     <div class="pane" data-p="trk"><div id="trkSlot"></div>${soc && (lv || fin) && !cur.live && !cur.ex ? eventsSec(f, pr) : ''}</div>
     <div class="pane" data-p="ana">
@@ -1198,7 +1211,27 @@ const App = (() => {
     </div>`;
   }
 
+  function volSecs(f, p) {
+    const h = f.teams.home, a = f.teams.away, t = cur.table || {};
+    const row = (x, n) => x ? `<div class="sb"><b>${x.h}</b><span>${n}</span><b>${x.a}</b></div>` : '';
+    const both = (k, fmt) => t.h?.[k] != null && t.a?.[k] != null ? { h: fmt(t.h[k]), a: fmt(t.a[k]) } : null;
+    return `<div class="sec card"><h2>예상 지표 <em>한 점(랠리)을 딸 확률로 세트·경기 계산</em></h2>
+      <div class="kv"><div><b>${pct(p.mu)}</b><span>홈 랠리 승률</span></div><div><b>${pct(p.s4)}</b><span>홈 세트 승률</span></div>
+      <div><b>${(p.lh + p.la).toFixed(1)}</b><span>예상 세트 수</span></div><div><b>${pct(p.H)}</b><span>홈 승리</span></div></div>
+      <p class="sub" style="margin:10px 0 0">세트 스코어 ${p.top.slice(0, 6).map(s => `<b style="color:var(--ink)">${s.s}</b> ${pct(s.p)}`).join(' · ')}</p>
+      <p class="sub" style="margin:6px 0 0">랠리 승률이 51%만 돼도 세트 승률은 약 ${pct(Model.setWin(0.51))}, 53%면 약 ${pct(Model.setWin(0.53))}까지 올라가요.</p>
+    </div>
+    ${t.h && t.a ? `<div class="sec card"><h2>시즌 기록 <em>${esc(tn(h))} vs ${esc(tn(a))}</em></h2>
+      ${row(both('points', v => v), '승점')}${row(both('sr', v => v.toFixed(2)), '세트 득실률')}${row(both('pr', v => v.toFixed(3)), '점수 득실률')}${row(both('wpct', v => v.toFixed(3)), '승률')}
+    </div>` : ''}`;
+  }
+
   function adjSec(p, sp) {
+    if (sp === 'volleyball') return `<div class="sec card"><h2>모델 보정 내역 <em>랠리 승률 기준</em></h2>
+      <div class="adj"><span>시즌·최근 세트 득실 + 점수 득실 → 랠리 승률 (홈 / 원정)</span><b>${pct(p.rh)} / ${pct(p.ra)}</b></div>
+      <div class="adj"><span>홈 코트</span><b class="up">+${(Model.P.volHome * 100).toFixed(1)}%p</b></div>
+      <div class="adj"><span>지난 시즌 검증으로 차이를 절반 정도로 줄임</span><b>×${Model.P.volK}</b></div>
+      <div class="adj"><span>최종 홈 랠리 승률</span><b>${pct(p.mu)}</b></div></div>`;
     if (sp === 'basketball') return `<div class="sec card"><h2>모델 보정 내역 <em>점수 기준</em></h2>
       <div class="adj"><span>기본 예상 점수 (홈 / 원정)</span><b>${p.raw.h.toFixed(1)} / ${p.raw.a.toFixed(1)}</b></div>
       ${p.adj.length ? p.adj.map(x => `<div class="adj"><span>${esc(x.t)}</span><b class="${x.total ? '' : x.pts > 0 ? 'up' : 'dn'}">${x.total ? '총점 ' : '홈 '}${x.pts > 0 ? '+' : ''}${x.pts.toFixed(1)}점</b></div>`).join('') : '<p class="sub">큰 보정 요인이 없어요.</p>'}
@@ -1237,7 +1270,7 @@ const App = (() => {
       <div class="form">${pf.form.map(x => `<i class="${x.r}">${RK[x.r]}</i>`).join('') || '<span class="sub">기록 없음</span>'}</div>
       ${last ? `<div class="fl"><span>직전 경기 (${md(last.f.fixture.timestamp)})</span><b>${last.home ? 'vs' : '@'} ${esc(tn(last.home ? last.f.teams.away : last.f.teams.home))} ${last.g1}:${last.g2} ${RK[last.r]}</b></div>
       <div class="fl"><span>휴식일</span><b>${pf.restDays.toFixed(1)}일${pf.restDays < tired ? ' ⚠' : ''}</b></div>` : ''}
-      ${pf.n ? `<div class="fl"><span>최근 평균 득점 / 실점</span><b>${pf.gfAvg.toFixed(1)} / ${pf.gaAvg.toFixed(1)}</b></div>` : ''}
+      ${pf.n ? `<div class="fl"><span>${spOf(cur.f) === 'volleyball' ? '최근 평균 딴 세트 / 잃은 세트' : '최근 평균 득점 / 실점'}</span><b>${pf.gfAvg.toFixed(1)} / ${pf.gaAvg.toFixed(1)}</b></div>` : ''}
       ${pf.form.length ? `<details><summary class="sub" style="cursor:pointer;padding:6px 0">최근 5경기 보기</summary>${pf.form.map(x => `<div class="fl"><span>${md(x.f.fixture.timestamp)} ${x.home ? 'vs' : '@'} ${esc(tn(x.home ? x.f.teams.away : x.f.teams.home))}</span><b>${x.g1}:${x.g2}</b></div>`).join('')}</details>` : ''}`;
   }
 
@@ -1273,7 +1306,7 @@ const App = (() => {
   function explainOther(side, c, opt) {
     const { f, p, table } = cur, sp = spOf(f), hoop = sp === 'basketball';
     const H = tn(f.teams.home), A = tn(f.teams.away), R = [], K = [];
-    const eh = hoop ? p.eh : p.lh, ea = hoop ? p.ea : p.la, u = '점';
+    const vol = sp === 'volleyball', eh = hoop ? p.eh : p.lh, ea = hoop ? p.ea : p.la, u = vol ? '세트' : '점';
     if (opt) {
       const gap = (opt.p - opt.imp) * 100;
       if (gap > 0) R.push(`모델 확률 ${pct(opt.p)}가 배당 환산 ${pct(opt.imp)}보다 ${gap.toFixed(0)}%p 높아요. 배당이 실제 가능성보다 후하다는 뜻이에요.`);
@@ -1284,7 +1317,8 @@ const App = (() => {
       const me = { n: home ? H : A, pf: home ? p.ph : p.pa, row: home ? table?.h : table?.a, e: home ? eh : ea, inj: home ? p.ih : p.ia, pit: home ? f.probables?.h : f.probables?.a };
       const op = { n: home ? A : H, pf: home ? p.pa : p.ph, row: home ? table?.a : table?.h, e: home ? ea : eh, inj: home ? p.ia : p.ih, pit: home ? f.probables?.a : f.probables?.h };
       const gap = me.e - op.e;
-      if (gap > 0) R.push(`예상 점수 ${me.e.toFixed(hoop ? 0 : 1)} 대 ${op.e.toFixed(hoop ? 0 : 1)}로 ${me.n} 쪽이 ${gap.toFixed(1)}${u} 앞서요.`);
+      if (vol) { const r1 = home ? p.mu : 1 - p.mu; (r1 >= 0.5 ? R : K).push(`랠리 승률 ${pct(r1)} → 세트 승률 ${pct(home ? p.s4 : 1 - p.s4)}`); }
+      if (vol && Math.abs(gap) < 0.05) { /* 세트 기대값 차이 없음 */ } else if (gap > 0) R.push(`예상 ${vol ? '세트' : '점수'} ${me.e.toFixed(hoop ? 0 : 1)} 대 ${op.e.toFixed(hoop ? 0 : 1)}로 ${me.n} 쪽이 ${gap.toFixed(1)}${u} 앞서요.`);
       else K.push(`예상 점수는 상대가 ${(-gap).toFixed(1)}${u} 높아요.`);
       if (opt && opt.mk === 'xah' || opt?.mk === 'hc') { const L = home ? opt.line : -opt.line; if (L != null) (gap + L > 0 ? R : K).push(`핸디 ${fmtL(L)} 적용하면 예상 점수차 ${(gap + L) > 0 ? '+' : ''}${(gap + L).toFixed(1)}${u}`); }
       if (me.row && op.row && me.row.wpct != null && op.row.wpct != null) { const d = me.row.wpct - op.row.wpct; if (d >= 0.1) R.push(`시즌 승률 ${me.row.wpct.toFixed(3)} 대 ${op.row.wpct.toFixed(3)}`); else if (d <= -0.1) K.push(`시즌 승률은 상대가 높아요 (${me.row.wpct.toFixed(3)} 대 ${op.row.wpct.toFixed(3)}).`); }
@@ -1297,15 +1331,15 @@ const App = (() => {
         if (me.pf.restDays != null && me.pf.restDays < 1.6) K.push(`${me.n} 쪽도 연전이에요.`);
       } else {
         if (me.pit?.era != null && op.pit?.era != null) { const d = op.pit.era - me.pit.era; if (d >= 0.6) R.push(`선발 ${me.pit.name}(ERA ${me.pit.era.toFixed(2)})가 상대 선발 ${op.pit.name}(${op.pit.era.toFixed(2)})보다 좋아요.`); else if (d <= -0.6) K.push(`선발은 상대 ${op.pit.name}(ERA ${op.pit.era.toFixed(2)})가 더 좋아요.`); }
-        else if (!me.pit || !op.pit) K.push('선발투수가 아직 발표되지 않았어요. 발표 후 다시 확인하세요.');
+        else if (!vol && (!me.pit || !op.pit)) K.push('선발투수가 아직 발표되지 않았어요. 발표 후 다시 확인하세요.');
       }
       if (home) R.push('홈 경기 이점'); else K.push('원정 경기');
     } else if (side === 'O' || side === 'U') {
       const tot = eh + ea, over = side === 'O', L = opt?.line;
-      if (L != null) ((over ? tot > L : tot < L) ? R : K).push(`예상 총점 ${tot.toFixed(1)}${u} (기준 ${L})`);
+      if (L != null) ((over ? tot > L : tot < L) ? R : K).push(`예상 ${vol ? '총 세트' : '총점'} ${tot.toFixed(1)}${u} (기준 ${L})`);
       const avg = (p.ph.gfAvg || 0) + (p.pa.gfAvg || 0);
       if (p.ph.n && p.pa.n && L != null) ((over ? avg > L : avg < L) ? R : K).push(`두 팀 최근 평균 득점 합 ${avg.toFixed(1)}${u}`);
-      if (!hoop && f.probables?.h?.era != null && f.probables?.a?.era != null) { const e = (f.probables.h.era + f.probables.a.era) / 2; ((over ? e > 4.3 : e < 3.7) ? R : K).push(`두 선발 평균자책 평균 ${e.toFixed(2)}`); }
+      if (!hoop && !vol && f.probables?.h?.era != null && f.probables?.a?.era != null) { const e = (f.probables.h.era + f.probables.a.era) / 2; ((over ? e > 4.3 : e < 3.7) ? R : K).push(`두 선발 평균자책 평균 ${e.toFixed(2)}`); }
     }
     if (p.conf === '낮음') K.push('데이터가 적어 신뢰도가 낮아요.');
     const hh = h2hStat();
@@ -1437,7 +1471,7 @@ const App = (() => {
     const n = v => (v == null || v === '' ? '' : v);
     const x = f.fixture.status.short === 'NS' ? Api.xodds(fid) : null;
     const sp = spOf(f), soc = sp === 'soccer';
-    const ph = { hl: soc ? '-1' : sp === 'basketball' ? '-5.5' : '-1.5', ul: soc ? '2.5' : sp === 'basketball' ? '220.5' : '8.5' };
+    const ph = { hl: soc ? '-1' : sp === 'basketball' ? '-5.5' : '-1.5', ul: soc ? '2.5' : sp === 'basketball' ? '220.5' : sp === 'volleyball' ? '3.5' : '8.5' };
     const mv = (a, b) => a && b && Math.abs(a - b) >= 0.01 ? `${a.toFixed(2)}→<b class="${b < a ? 'dn' : 'up'}">${b.toFixed(2)}</b>` : b ? b.toFixed(2) : '-';
     box.innerHTML = `<h2>배당 <em>눌러서 조합에 담기</em></h2>
       ${x ? `<div class="xsrc">해외 배당 · ${esc(x.src)} · 자동</div><div id="vtx1x2"></div><div id="vtx12"></div><div id="vtxah"></div><div id="vtxou"></div>

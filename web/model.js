@@ -9,7 +9,8 @@ const Model = (() => {
   // 조정값 (지난 시즌 백테스트로 맞춤). opp = 상대 팀 수준 보정
   // 2026-12 백테스트(EPL·라리가·K리그·NBA·KBL·MLB·KBO 지난 2시즌)로 한 시즌에 맞추고 다음 시즌으로 검증한 값
   const P = { socHome: 0.55, socDecay: 0.97, socK: 6, socWs: 0.9, socTot: 0.5, socForm: 0, socOpp: 0,
-    hoopWs: 0.65, hoopSd: 0.9, hoopHca: 0.6, hoopOpp: 0, baseWs: 0.7, baseHome: 0.04, baseTot: 0.3, baseSpread: 0.6, baseShrink: 0.7, baseOpp: 0 };
+    hoopWs: 0.65, hoopSd: 0.9, hoopHca: 0.6, hoopOpp: 0, baseWs: 0.7, baseHome: 0.04, baseTot: 0.3, baseSpread: 0.6, baseShrink: 0.7, baseOpp: 0,
+    volWs: 0.5, volHome: 0.004, volK: 0.5, volPs: 0.5 };
   // 상대 수준: 순위표 전체(rows)가 있으면 상대의 경기당 득·실점
   const oppRate = (table, id) => { const r = table?.rows?.[id]; if (!r) return null; const gp = r.all?.played; const pf = r.pf ?? (gp ? r.gf / gp : null), pa = r.pa ?? (gp ? r.ga / gp : null); return pf == null || pa == null ? null : { pf, pa, gp: gp || 10 }; };
 
@@ -280,7 +281,7 @@ const Model = (() => {
   function phi(z) { const t = 1 / (1 + 0.2316419 * Math.abs(z)); const d = 0.3989423 * Math.exp(-z * z / 2); const p = d * t * (0.3193815 + t * (-0.3565638 + t * (1.781478 + t * (-1.821256 + t * 1.330274)))); return z > 0 ? 1 - p : p; }
 
   // ───── 농구 ─────
-  const HOOP = { 1001: { hca: 2.4, sd: 12.5, sdt: 18, avg: 229, q: 12 }, 1002: { hca: 3.2, sd: 11, sdt: 15, avg: 163, q: 10 }, 1003: { hca: 3.4, sd: 11, sdt: 15, avg: 166, q: 10 }, 1004: { hca: 2.6, sd: 11, sdt: 15, avg: 160, q: 10 } };
+  const HOOP = { 1001: { hca: 2.4, sd: 12.5, sdt: 18, avg: 229, q: 12 }, 1002: { hca: 3.2, sd: 11, sdt: 15, avg: 163, q: 10 }, 1003: { hca: 3.4, sd: 11, sdt: 15, avg: 166, q: 10 }, 1004: { hca: 2.6, sd: 11, sdt: 15, avg: 160, q: 10 }, 1005: { hca: 1.2, sd: 11, sdt: 14, avg: 129, q: 10 } };
   const hcfg = lid => HOOP[lid] || HOOP[1001];
   // 점수차·총점을 정규분포로 (동점은 연장이라 승패로 나눔)
   function hoopDists(mu, tot, sd, sdt) {
@@ -425,10 +426,74 @@ const Model = (() => {
     return runGrid(lh * r, la * r, gh, ga);
   }
 
+  // ───── 배구 ─────
+  // 한 랠리(1점)를 이길 확률 p 하나로 세트(25점, 5세트는 15점, 듀스는 2점 차)와 3선승 경기 결과를 계산한다.
+  function setWin(p, a = 0, b = 0, to = 25) {
+    const q = 1 - p, D = p * p / (p * p + q * q), memo = new Map();
+    const f = (x, y) => {
+      if (x >= to && x - y >= 2) return 1;
+      if (y >= to && y - x >= 2) return 0;
+      if (x >= to - 1 && y >= to - 1) { const d = x - y; return d === 0 ? D : d === 1 ? p + q * D : d === -1 ? p * D : d > 0 ? 1 : 0; }
+      const k = x * 64 + y; if (memo.has(k)) return memo.get(k);
+      const v = p * f(x + 1, y) + q * f(x, y + 1); memo.set(k, v); return v;
+    };
+    return f(a, b);
+  }
+  // 세트 승률 → 랠리 승률 (역함수, 이분법)
+  function rallyOf(s) {
+    s = clamp(s, 0.02, 0.98);
+    let lo = 0.3, hi = 0.7;
+    for (let i = 0; i < 30; i++) { const m = (lo + hi) / 2; if (setWin(m) < s) lo = m; else hi = m; }
+    return (lo + hi) / 2;
+  }
+  // 세트 점수 분포: 지금 세트 스코어(sh:sa)와 진행 중인 세트의 승률(cur)에서 시작
+  function volDist(p, sh = 0, sa = 0, cur = null) {
+    const s4 = setWin(p), s5 = setWin(p, 0, 0, 15), out = new Map();
+    const go = (h, a, pr, first) => {
+      if (h === 3 || a === 3) { const k = `${h}:${a}`; out.set(k, (out.get(k) || 0) + pr); return; }
+      const w = first ?? (h + a === 4 ? s5 : s4);
+      go(h + 1, a, pr * w, null); go(h, a + 1, pr * (1 - w), null);
+    };
+    go(sh, sa, 1, cur);
+    let H = 0; const md = new Map(), td = new Map(), top = [];
+    out.forEach((v, k) => { const [h, a] = k.split(':').map(Number); if (h === 3) H += v; md.set(h - a, (md.get(h - a) || 0) + v); td.set(h + a, (td.get(h + a) || 0) + v); top.push({ s: k, p: v }); });
+    top.sort((x, y) => y.p - x.p);
+    return { H, D: 0, A: 1 - H, md: [...md], td: [...td], top, s4, s5 };
+  }
+  function predictVolley({ fixture, homeFx, awayFx, table }) {
+    const ts = fixture.fixture.timestamp, hId = fixture.teams.home.id, aId = fixture.teams.away.id;
+    const ph = teamProf(hId, homeFx, ts, table, 0), pa = teamProf(aId, awayFx, ts, table, 0);
+    const share = (f, a) => f != null && a != null && f + a > 0 ? f / (f + a) : null;
+    // 세트 득실 비율(시즌·최근) → 랠리 승률, 시즌 득점 비율(점수 득실)이 있으면 섞음
+    const strength = (row, pr) => {
+      const ss = mix(share(row?.pf, row?.pa), share(pr.rf, pr.ra), P.volWs);
+      let r = ss != null ? rallyOf(ss * 0.9 + 0.05) : 0.5;
+      if (row?.ps != null) r = (1 - P.volPs) * r + P.volPs * row.ps;
+      return { ss, r };
+    };
+    const H = strength(table?.h, ph), A = strength(table?.a, pa);
+    const l5 = H.r * (1 - A.r) / (H.r * (1 - A.r) + A.r * (1 - H.r));
+    const p = clamp(0.5 + (l5 - 0.5) * P.volK + P.volHome, 0.35, 0.65);
+    const d = volDist(p);
+    const adj = [{ t: '홈 코트', v: P.volHome * 100 }];
+    let conf = 0;
+    if (ph.n >= 6 && pa.n >= 6) conf++;
+    if (table?.h && table?.a) conf++;
+    if (table?.h?.ps != null) conf++;
+    const lh = d.top.reduce((s, x) => s + x.p * +x.s.split(':')[0], 0), la = d.top.reduce((s, x) => s + x.p * +x.s.split(':')[1], 0);
+    return { sport: 'volleyball', mu: p, lh, la, rh: H.r, ra: A.r, ...d, ph, pa, adj, conf: conf >= 3 ? '높음' : conf === 2 ? '보통' : '낮음', hasConfirmed: false };
+  }
+  // 경기 중: 세트 스코어 + 지금 세트 점수
+  function volLive(p, sh, sa, ph = 0, pa = 0) {
+    const to = sh + sa === 4 ? 15 : 25;
+    return volDist(p, sh, sa, ph || pa ? setWin(p, ph, pa, to) : null);
+  }
+
   // 저장된 예측 → 확률 상태
   function ctxOf(pr) {
     if (pr.sport === 'basketball') return hoopCtx(pr.lid, pr.mu, pr.tot);
     if (pr.sport === 'baseball') return runGrid(pr.lh, pr.la);
+    if (pr.sport === 'volleyball') return volDist(pr.mu ?? 0.5);
     return ctx(pr.lh, pr.la);
   }
   // 경기 중이면 현재 스코어·시간 반영
@@ -436,9 +501,10 @@ const Model = (() => {
     const gh = f.goals.home || 0, ga = f.goals.away || 0, st = f.fixture.status;
     if (pr.sport === 'basketball') return hoopLive(pr.lid, pr.mu, pr.tot, gh, ga, st.period, st.clock);
     if (pr.sport === 'baseball') return baseLive(pr.lh, pr.la, gh, ga, st.period);
+    if (pr.sport === 'volleyball') return volLive(pr.mu ?? 0.5, gh, ga, st.pts?.[0], st.pts?.[1]);
     const l = live(pr.lh, pr.la, gh, ga, st.elapsed);
     return { ...l, ...dists(l.g, gh, ga) };
   }
 
-  return { P, predict, predictHoops, predictBase, live, liveOf, value, handicap, overUnder, ctx, ctxOf, POS_KO, FIN };
+  return { P, predict, predictHoops, predictBase, predictVolley, setWin, volDist, live, liveOf, value, handicap, overUnder, ctx, ctxOf, POS_KO, FIN };
 })();

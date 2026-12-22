@@ -10,7 +10,7 @@ const Teams = (() => {
     'southampton': '사우샘프턴', 'sheffield utd': '셰필드 Utd', 'sheffield united': '셰필드 Utd', 'sheffield wednesday': '셰필드 웬즈데이', 'middlesbrough': '미들즈브러',
     'norwich': '노리치', 'west brom': '웨스트브롬', 'west bromwich albion': '웨스트브롬', 'watford': '왓퍼드', 'coventry': '코번트리', 'stoke city': '스토크', 'stoke': '스토크',
     'hull city': '헐시티', 'swansea': '스완지', 'cardiff': '카디프', 'millwall': '밀월', 'blackburn': '블랙번', 'bristol city': '브리스톨 시티', 'preston': '프레스턴',
-    'qpr': 'QPR', 'queens park rangers': 'QPR', 'portsmouth': '포츠머스', 'derby': '더비', 'oxford united': '옥스퍼드', 'plymouth': '플리머스', 'luton': '루턴',
+    'qpr': 'QPR', 'queens park rangers': 'QPR', 'portsmouth': '포츠머스', 'derby': '더비', 'derby county': '더비', 'oxford united': '옥스퍼드', 'plymouth': '플리머스', 'luton': '루턴',
     'birmingham': '버밍엄', 'wrexham': '렉섬', 'charlton': '찰턴',
     // 스페인
     'real madrid': '레알 마드리드', 'barcelona': '바르셀로나', 'atletico madrid': '아틀레티코', 'athletic': '빌바오', 'athletic bilbao': '빌바오',
@@ -19,7 +19,7 @@ const Teams = (() => {
     'alaves': '알라베스', 'espanyol': '에스파뇰', 'levante': '레반테', 'elche': '엘체', 'oviedo': '오비에도', 'real oviedo': '오비에도', 'las palmas': '라스팔마스',
     'leganes': '레가네스', 'valladolid': '바야돌리드', 'deportivo': '데포르티보', 'deportivo la coruna': '데포르티보', 'racing santander': '라싱 산탄데르', 'almeria': '알메리아', 'granada': '그라나다', 'cadiz': '카디스',
     // 이탈리아
-    'inter': '인테르', 'milan': 'AC 밀란', 'juventus': '유벤투스', 'napoli': '나폴리', 'atalanta': '아탈란타', 'roma': 'AS 로마', 'lazio': '라치오',
+    'inter': '인테르', 'internazionale': '인테르', 'inter milan': '인테르', 'milan': 'AC 밀란', 'juventus': '유벤투스', 'napoli': '나폴리', 'atalanta': '아탈란타', 'roma': 'AS 로마', 'lazio': '라치오',
     'fiorentina': '피오렌티나', 'bologna': '볼로냐', 'torino': '토리노', 'genoa': '제노아', 'udinese': '우디네세', 'cagliari': '칼리아리', 'lecce': '레체',
     'verona': '베로나', 'hellas verona': '베로나', 'parma': '파르마', 'como': '코모', 'sassuolo': '사수올로', 'cremonese': '크레모네세', 'pisa': '피사',
     'empoli': '엠폴리', 'monza': '몬차', 'venezia': '베네치아',
@@ -83,6 +83,8 @@ const Teams = (() => {
     if (KEEP_WHOLE.has(base)) return base;
     return base.split(' ').filter(w => w && !STOP.has(w) && !/^\d+$/.test(w)).join(' ');
   };
+  // 여러 팀 이름에 흔히 들어가는 단어는 정확히 같을 때만 (예: Charlton Athletic ≠ 빌바오, Paris FC ≠ PSG)
+  const LOOSE = new Set(['athletic', 'athletics', 'inter', 'paris', 'sporting', 'nacional', 'deportivo', 'vitoria', 'estrela', 'tokyo', 'yokohama', 'seoul', 'busan', 'milan', 'derby']);
   const KEYS = Object.keys(D).sort((a, b) => b.length - a.length);
   const cache = new Map();
 
@@ -91,7 +93,7 @@ const Teams = (() => {
     const n = norm(name);
     let r = D[n] || D[String(name || '').toLowerCase()];
     if (!r) {
-      const k = KEYS.find(k => k.length >= 4 && (' ' + n + ' ').includes(' ' + k + ' '));
+      const k = KEYS.find(k => k.length >= 4 && !LOOSE.has(k) && (' ' + n + ' ').includes(' ' + k + ' '));
       if (k) r = D[k];
     }
     cache.set(name, r || null);

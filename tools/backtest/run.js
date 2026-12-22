@@ -3,8 +3,8 @@
 const fs = require('fs'), path = require('path');
 const [modelPath, ...keys] = require.main === module ? process.argv.slice(2) : [process.env.MODEL || path.join(__dirname, '../work/model.js')];
 const Model = new Function(fs.readFileSync(modelPath, 'utf8') + '\n;return Model;')();
-const LID = { epl: 39, laliga: 140, kl: 292, nba: 1001, kbl: 1004, mlb: 2001, kbo: 2002 };
-const SP = { epl: 'soccer', laliga: 'soccer', kl: 'soccer', nba: 'basketball', kbl: 'basketball', mlb: 'baseball', kbo: 'baseball' };
+const LID = { epl: 39, laliga: 140, kl: 292, nba: 1001, kbl: 1004, mlb: 2001, kbo: 2002, wkbl: 1005, vl: 3001, wvl: 3002 };
+const SP = { epl: 'soccer', laliga: 'soccer', kl: 'soccer', nba: 'basketball', kbl: 'basketball', mlb: 'baseball', kbo: 'baseball', wkbl: 'basketball', vl: 'volleyball', wvl: 'volleyball' };
 const DEF = { ...Model.P };
 let PARAMS = JSON.parse(process.env.P || '{}');
 const opts = { min: +(process.env.MIN || 3), json: !!process.env.JSON };
@@ -43,6 +43,7 @@ function run(key) {
     Object.assign(Model.P, DEF, PARAMS);
     let p;
     if (sp === 'basketball') p = Model.predictHoops({ fixture: f, homeFx, awayFx, table: T, inj: null, mkt: null });
+    else if (sp === 'volleyball') p = Model.predictVolley({ fixture: f, homeFx, awayFx, table: T });
     else if (sp === 'baseball') p = Model.predictBase({ fixture: f, homeFx, awayFx, table: T });
     else p = Model.predict({ fixture: f, homeFx, awayFx, injuries: [], homeLineups: [], awayLineups: [], confirmed: null, table: T });
     const r = g.hs > g.as_ ? 'H' : g.hs < g.as_ ? 'A' : 'D';
