@@ -128,6 +128,13 @@ const Api = (() => {
   const keepOdds = (id, x) => { if (x) { xo[id] = { ...x, t: Date.now() }; xoDirty = true; } };
 
   const inflight = new Map();
+  // ESPN 응답에서 이 앱이 안 쓰는 큰 덩어리(기사·영상·링크·전체 플레이 기록)를 버리고 저장. 실시간 중계는 따로 받아서 영향 없음
+  const JUNK = new Set(['links', 'tickets', 'broadcasts', 'geoBroadcasts', 'highlights', 'headlines', 'videos', 'news', 'article', 'plays', 'winprobability', 'commentary', 'seasonseries']);
+  function slim(o) {
+    if (Array.isArray(o)) o.forEach(slim);
+    else if (o && typeof o === 'object') for (const k in o) { if (JUNK.has(k)) delete o[k]; else if (k === 'logos' && Array.isArray(o[k])) o[k] = o[k].slice(0, 1).map(l => ({ href: l.href })); else slim(o[k]); }
+    return o;
+  }
   async function getJson(url, ttl, force) {
     const key = 'c:' + url;
     const c = Store.get(key);
@@ -138,7 +145,7 @@ const Api = (() => {
       try { r = await fetch(url); } catch { if (c) return c.d; throw new Error('인터넷 연결을 확인해 주세요.'); }
       bump();
       if (!r.ok) { if (c) return c.d; throw new Error(`데이터를 못 받았어요 (${r.status})`); }
-      const d = await r.json();
+      const d = slim(await r.json());
       Store.set(key, { t: Date.now(), d });
       return d;
     })();
