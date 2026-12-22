@@ -1,8 +1,8 @@
 // 자동 업데이트: 깃허브 저장소의 web/ 폴더에 새 버전이 올라오면 받아 두었다가 다음에 열 때 적용.
 // 앱(APK) 자체가 새로 나오면 알림 띄우고 내려받기 링크를 보여 줌.
-window.SL_VER = '3.2.1';
+window.SL_VER = '3.2.2';
 window.SLUpdate = (function () {
-  const V = 321, NAME = window.SL_VER;
+  const V = 322, NAME = window.SL_VER;
   const RAW = 'https://raw.githubusercontent.com/Miyeon12/scorelab/main/web/';
   const ls = localStorage, num = k => +(ls.getItem(k) || 0);
   let state = { msg: '', apk: null, ready: null };
@@ -11,9 +11,22 @@ window.SLUpdate = (function () {
   const enabled = () => RAW.indexOf('__' + 'OWNER') < 0;
 
   async function get(path, json) {
-    const r = await fetch(RAW + path + '?t=' + Date.now(), { cache: 'no-store' });
-    if (!r.ok) throw new Error(path + ' ' + r.status);
-    return json ? r.json() : r.text();
+    for (let i = 0; ; i++) { // 잠깐 끊기거나 서버가 바쁘면 두 번까지 다시 시도
+      try {
+        const r = await fetch(RAW + path + '?t=' + Date.now(), { cache: 'no-store' });
+        if (!r.ok) throw new Error(`서버 응답 ${r.status} (${path})`);
+        return json ? await r.json() : await r.text();
+      } catch (e) {
+        if (i >= 2) throw /fetch/i.test(e.message || '') ? new Error('깃허브에 연결하지 못했어요. 인터넷을 확인하고 다시 눌러 주세요.') : e;
+        await new Promise(ok => setTimeout(ok, 800 * (i + 1)));
+      }
+    }
+  }
+  // 저장 공간이 꽉 찼으면 다시 받을 수 있는 캐시(c:)만 비우고 다시 저장. 예측 기록·내 팀은 건드리지 않음
+  function saveWeb(txt) {
+    try { ls.setItem('sl_web', txt); return; } catch (e) { }
+    Object.keys(ls).filter(k => k.startsWith('c:')).forEach(k => ls.removeItem(k));
+    try { ls.setItem('sl_web', txt); } catch (e) { throw new Error('폰의 앱 저장 공간이 부족해요. 설정 → 기록에서 백업한 뒤 예측 기록을 지우면 돼요.'); }
   }
   async function check(manual) {
     if (!enabled()) { state.msg = '업데이트 서버가 아직 설정되지 않았어요.'; return state; }
@@ -22,7 +35,7 @@ window.SLUpdate = (function () {
     if (!manual && Date.now() - last < 3 * 3600e3) return state;
     try {
       const m = await get('version.json', true);
-      ls.setItem('sl_chk', String(Date.now()));
+      try { ls.setItem('sl_chk', String(Date.now())); } catch (e) { }
       state.apk = m.apk && m.apk.vc > apkNow() ? m.apk : null;
       if (m.v > V && (m.minApk || 0) <= apkNow()) {
         const cur = JSON.parse(ls.getItem('sl_web') || 'null');
@@ -34,7 +47,7 @@ window.SLUpdate = (function () {
             if (!tag.test(html)) throw new Error(f + ' 자리를 못 찾음');
             html = html.replace(tag, () => '<script>' + t.replace(/<\/script/gi, '<\\/script') + '\n</script>');
           }
-          ls.setItem('sl_web', JSON.stringify({ v: m.v, name: m.name, minApk: m.minApk || 0, html, at: Date.now() }));
+          saveWeb(JSON.stringify({ v: m.v, name: m.name, minApk: m.minApk || 0, html, at: Date.now() }));
         }
         state.ready = { v: m.v, name: m.name, notes: m.notes || '' };
         state.msg = `새 버전 ${m.name} 준비됨`;
