@@ -195,7 +195,29 @@ const Model = (() => {
     return { O, U };
   }
 
-  function predict({ fixture, homeFx, awayFx, injuries, homeLineups, awayLineups, confirmed, table }) {
+  // 배당(승무패·언오버)이 말하는 확률에 맞는 기대득점 찾기. 컵대회처럼 리그 수준이 다른 팀끼리 붙는 경기에 씀
+  function fitMarket(m) {
+    const inv = 1 / m.h + 1 / m.d + 1 / m.a, t = { H: 1 / m.h / inv, D: 1 / m.d / inv, A: 1 / m.a / inv };
+    const L = m.ou && m.ou.o > 1 && m.ou.u > 1 && m.ou.line % 1 === 0.5 ? m.ou.line : null, over = L ? (1 / m.ou.o) / (1 / m.ou.o + 1 / m.ou.u) : 0;
+    const err = (h, a) => {
+      const g = grid(h, a), s = summarize(g);
+      let e = (s.H - t.H) ** 2 + (s.D - t.D) ** 2 + (s.A - t.A) ** 2;
+      if (L) { let o = 0; g.forEach((r, x) => r.forEach((p, y) => { if (x + y > L) o += p; })); e += 0.2 * (o - over) ** 2; }
+      return e;
+    };
+    let h = 1.4, a = 1.3, e = err(h, a);
+    for (let st = 0.6; st > 0.008;) {
+      let moved = false;
+      for (const [dh, da] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]]) {
+        const nh = clamp(h + dh * st, 0.1, 6), na = clamp(a + da * st, 0.1, 6), ne = err(nh, na);
+        if (ne < e - 1e-9) { h = nh; a = na; e = ne; moved = true; break; }
+      }
+      if (!moved) st /= 2;
+    }
+    return [h, a];
+  }
+
+  function predict({ fixture, homeFx, awayFx, injuries, homeLineups, awayLineups, confirmed, table, mkt }) {
     const lid = fixture.league.id;
     const ts = fixture.fixture.timestamp;
     const hId = fixture.teams.home.id, aId = fixture.teams.away.id;
@@ -218,6 +240,9 @@ const Model = (() => {
     lh = clamp(lh * sc, 0.2, 4.5);
     la = clamp(la * sc, 0.2, 4.5);
 
+    const byMkt = !!(mkt && mkt.h > 1 && mkt.d > 1 && mkt.a > 1);
+    if (byMkt) [lh, la] = fitMarket(mkt);
+
     const g = grid(lh, la);
     const s = summarize(g);
     const ou = overUnder(g, 2.5);
@@ -238,9 +263,10 @@ const Model = (() => {
     if (ph.n >= 6 && pa.n >= 6) conf++;
     if (uh.games && ua.games) conf++;
     if (confirmed && confirmed.length) conf++;
+    if (byMkt) conf = Math.max(conf, 2);
     const confLabel = conf >= 3 ? '높음' : conf === 2 ? '보통' : '낮음';
 
-    return { lh, la, g, ...s, ou, btts, ph, pa, ah, aa, uh, ua, adj, raw, conf: confLabel, hasConfirmed: !!(confirmed && confirmed.length) };
+    return { lh, la, g, ...s, ou, btts, ph, pa, ah, aa, uh, ua, adj: byMkt ? [] : adj, mkt: byMkt, raw, conf: confLabel, hasConfirmed: !!(confirmed && confirmed.length) };
   }
 
   // 경기 중 실시간 확률: 남은 시간만큼 포아송

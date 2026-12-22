@@ -104,7 +104,7 @@ const App = (() => {
   function savePred(f, p) {
     const all = preds();
     const old = all[f.fixture.id] || {};
-    all[f.fixture.id] = { ...old, d: Api.ymd(new Date(f.fixture.timestamp * 1000)), ts: f.fixture.timestamp, lid: f.league.id, h: tn(f.teams.home), a: tn(f.teams.away), post: isFin(f) || undefined, H: p.H, D: p.D, A: p.A, lh: p.lh, la: p.la, mu: p.mu, tot: p.tot, sport: spOf(f), at: Date.now(), mv: MV };
+    all[f.fixture.id] = { ...old, d: Api.ymd(new Date(f.fixture.timestamp * 1000)), ts: f.fixture.timestamp, lid: f.league.id, h: tn(f.teams.home), a: tn(f.teams.away), post: isFin(f) || undefined, H: p.H, D: p.D, A: p.A, lh: p.lh, la: p.la, mu: p.mu, tot: p.tot, mk: p.mkt || undefined, sport: spOf(f), at: Date.now(), mv: MV };
     Store.set('preds', all);
   }
   const MV = 5; // 모델 버전: 바뀌면 예정 경기 예측을 다시 계산
@@ -198,10 +198,14 @@ const App = (() => {
       <p class="sub" style="margin:8px 0 0">적중 = 가장 높은 확률을 준 결과가 맞은 비율. 배당이 있는 리그는 배당이 남아 있는 같은 경기들끼리 비교했어요. <b>배당</b>은 배당이 가장 낮았던 쪽(시장 예상)의 적중률, <b>단순</b>은 '홈팀' 또는 '승률 높은 팀'만 고른 적중률이에요.</p>
       <p class="sub" style="margin:6px 0 0">결론: 모델은 단순 기준보다는 낫지만 <b>배당(시장)보다는 못 맞혀요</b>. 추천대로 걸었을 때 수익률도 오차(±)가 커서 <b>돈을 번다는 근거가 없어요</b>. 추천은 참고만 하세요.</p></div>`;
   }
-  // 컵대회는 하부 리그 팀과의 수준 차이·중립 경기장을 모델이 모르므로 추천하지 않음
+  // 컵대회: 지난 컵 636경기에서 자체 모델 43%, 해외 배당 59% 적중 → 배당 기준으로 예측하고(mk) 60% 이상 유력한 쪽만 추천
   const CUPS = new Set(LEAGUES.filter(l => l.cup).map(l => l.id));
-  function grade(opts, conf, lid) {
-    if (CUPS.has(lid)) return { level: '관망', best: null };
+  const mktOk = x => !!(x && x.h > 1 && x.d > 1 && x.a > 1);
+  function grade(opts, conf, lid, mk) {
+    if (CUPS.has(lid)) {
+      const best = mk ? opts.filter(o => (o.mk === '1x2' || o.mk === 'x1x2') && o.side !== 'D' && !o.nm && o.p >= 0.6).sort((x, y) => y.p - x.p || y.odd - x.odd)[0] : null;
+      return best ? { level: '유력', best } : { level: '관망', best: null };
+    }
     // 기대값이 비슷하면 확률 높은 쪽을 우선 (켈리 비율 = 기대값 / (배당-1))
     // 시장 확률과 12%p 넘게 차이 나면 모델 쪽 오류일 가능성이 커서 추천에서 뺌
     const best = opts.filter(o => !o.nm && o.p >= 0.28 && o.p - o.imp <= 0.12).sort((x, y) => kelly(y) - kelly(x))[0];
@@ -218,7 +222,7 @@ const App = (() => {
   }
   function quickGrade(fid) {
     const opts = predOpts(fid);
-    return opts.length ? grade(opts, undefined, (preds()[fid] || {}).lid) : null;
+    return opts.length ? grade(opts, undefined, (preds()[fid] || {}).lid, (preds()[fid] || {}).mk) : null;
   }
   // 조합에 넣을 항목
   const itemOf = (f, o) => ({ fid: f.fixture.id, mk: o.mk, k: o.k, side: o.side, label: o.label, short: o.short, odd: o.odd, p: o.p, imp: o.imp, ev: o.ev, margin: o.margin, line: o.line, src: o.src, home: tn(f.teams.home), away: tn(f.teams.away), ts: f.fixture.timestamp, lid: f.league.id });
@@ -389,7 +393,7 @@ const App = (() => {
       let badge = '';
       if (fin && gh != null) { const pre = [['H', p.H], ['D', p.D], ['A', p.A]].filter(x => soc || x[0] !== 'D').sort((x, y) => y[1] - x[1])[0][0]; const ok = pre === outcome(gh, ga); badge = `<i class="${ok ? 'ok' : 'no'}">${ok ? '적중' : '빗나감'}</i>`; }
       const g = !fin && !lv && quickGrade(f.fixture.id);
-      foot = `<div class="mf"><span>${fin ? (p.post || p.at / 1000 > p.ts + 5 * 3600 ? '끝난 뒤 계산' : '경기 전 예측') : lv ? '실시간' : '예측'} <b>${esc(who)}${best[0] === 'D' ? '' : ' 승'} ${pct(fin ? Math.max(p.H, p.A, soc ? p.D : 0) : best[1])}</b></span>${badge}${g && g.level !== '관망' ? `<i class="v">${g.level === '추천' ? '추천' : '약추천'} ${esc(g.best.short)}</i>` : ''}</div>`;
+      foot = `<div class="mf"><span>${fin ? (p.post || p.at / 1000 > p.ts + 5 * 3600 ? '끝난 뒤 계산' : '경기 전 예측') : lv ? '실시간' : '예측'} <b>${esc(who)}${best[0] === 'D' ? '' : ' 승'} ${pct(fin ? Math.max(p.H, p.A, soc ? p.D : 0) : best[1])}</b></span>${badge}${g && g.level !== '관망' ? `<i class="v">${g.level === '추천' || g.level === '유력' ? g.level : '약추천'} ${esc(g.best.short)}</i>` : ''}</div>`;
     }
     const time = lv ? `<div class="t live"><b><span class="ld"></span>${esc(liveClock(f))}</b></div>`
       : fin ? `<div class="t"><b>종료</b></div>`
@@ -534,7 +538,7 @@ const App = (() => {
     list.filter(f => f.fixture.status.short === 'NS').forEach(f => {
       const pr = preds()[f.fixture.id];
       if (!pr) return;
-      const g = grade(predOpts(f.fixture.id), pr.q ? '보통' : undefined, f.league.id);
+      const g = grade(predOpts(f.fixture.id), pr.q ? '보통' : undefined, f.league.id, pr.mk);
       if (g.level !== '관망') recs.push({ f, g });
     });
     if (!recs.length) return '';
@@ -543,7 +547,7 @@ const App = (() => {
     return `<details class="card recbox"><summary>모델 추천 보기 <span class="sub">· ${Math.min(4, recs.length)}개 · 참고용</span></summary>${recs.slice(0, 4).map(({ f, g }) => {
       const b = g.best, on = slip.some(s => s.fid === f.fixture.id && s.mk === b.mk && s.k === b.k);
       return `<div class="rr" data-fid="${f.fixture.id}"><div><div class="sub">${esc(LKO[f.league.id] || '')} · ${hm(f.fixture.timestamp)} · ${esc(tn(f.teams.home))} vs ${esc(tn(f.teams.away))}</div>
-        <div><b>${esc(b.label)}</b> <span class="sub">@${b.odd.toFixed(2)} ${esc(b.src)} · 모델 ${pct(b.p)} · 기대값 <span class="up">${sgn(b.ev)}</span></span></div></div>
+        <div><b>${esc(b.label)}</b> <span class="sub">@${b.odd.toFixed(2)} ${esc(b.src)} · ${g.level === '유력' ? `배당 기준 유력 ${pct(b.p)}` : `모델 ${pct(b.p)} · 기대값 <span class="up">${sgn(b.ev)}</span>`}</span></div></div>
         <button class="add${on ? ' on' : ''}" data-pick="${f.fixture.id}|${b.mk}|${b.k}">${on ? '담김' : '담기'}</button></div>`;
     }).join('')}<p class="sub" style="margin:6px 0 0">해외 배당 기준이면 베트맨 실제 배당은 보통 더 낮아요. 지난 시즌 검증에서 추천대로 걸어도 수익이 난다는 근거는 없었어요 (리뷰 탭 → 모델 성적표).</p></details>`;
   }
@@ -552,14 +556,14 @@ const App = (() => {
     if (sp === 'basketball') return Model.predictHoops({ fixture: f, homeFx: d.homeFx, awayFx: d.awayFx, table: d.table, inj: d.hinj, mkt: Api.xodds(f.fixture.id) });
     if (sp === 'baseball') return Model.predictBase({ fixture: f, homeFx: d.homeFx, awayFx: d.awayFx, table: d.table });
     if (sp === 'volleyball') return Model.predictVolley({ fixture: f, homeFx: d.homeFx, awayFx: d.awayFx, table: d.table });
-    return Model.predict({ fixture: f, homeFx: d.homeFx, awayFx: d.awayFx, injuries: d.inj || [], homeLineups: d.homeLineups || [], awayLineups: d.awayLineups || [], confirmed: d.confirmed || null, table: d.table });
+    return Model.predict({ fixture: f, homeFx: d.homeFx, awayFx: d.awayFx, injuries: d.inj || [], homeLineups: d.homeLineups || [], awayLineups: d.awayLineups || [], confirmed: d.confirmed || null, table: d.table, mkt: CUPS.has(f.league.id) ? Api.xodds(f.fixture.id) : null });
   }
   // 예정 경기는 화면에 띄워두는 동안 가볍게 미리 예측 (최근 경기만, 라인업 제외)
   let warming = false;
   async function warm(list) {
     if (warming) return;
     const pr = preds();
-    const todo = list.filter(f => f.fixture.status.short === 'NS' && (!pr[f.fixture.id] || pr[f.fixture.id].mv !== MV)).slice(0, 20);
+    const todo = list.filter(f => f.fixture.status.short === 'NS' && (!pr[f.fixture.id] || pr[f.fixture.id].mv !== MV || (CUPS.has(f.league.id) && !pr[f.fixture.id].mk && mktOk(Api.xodds(f.fixture.id))))).slice(0, 20);
     if (!todo.length) return;
     warming = true;
     for (const f of todo) {
@@ -785,12 +789,13 @@ const App = (() => {
     const pr = preds(), od = oddsAll(), t = nowS();
     const cands = [];
     Object.entries(pr).forEach(([fid, p]) => {
-      if (!(p.ts > t) || CUPS.has(p.lid)) return;
+      if (!(p.ts > t) || (CUPS.has(p.lid) && recMode !== 'safe')) return;
       void od;
       const opts = predOpts(fid);
       if (!opts.length) return;
       let best;
-      if (recMode === 'safe') best = opts.slice().sort((x, y) => y.p - x.p)[0];
+      if (CUPS.has(p.lid)) best = grade(opts, undefined, p.lid, p.mk).best;
+      else if (recMode === 'safe') best = opts.slice().sort((x, y) => y.p - x.p)[0];
       else best = opts.filter(o => o.p >= 0.3 && o.ev > 0).sort((x, y) => kelly(y) - kelly(x))[0];
       if (best) cands.push({ ...best, fid: +fid, home: p.h, away: p.a, ts: p.ts, lid: p.lid, score: recMode === 'safe' ? best.p : kelly(best) });
     });
@@ -1268,7 +1273,7 @@ const App = (() => {
   function soccerSecs(f, p, fid, lv, fin) {
     const h = f.teams.home, a = f.teams.away;
     return `
-    <div class="sec card"><h2>예상 지표 <em>시즌 득실 + 최근 경기</em></h2>
+    <div class="sec card"><h2>예상 지표 <em>${p.mkt ? '해외 배당 기준' : '시즌 득실 + 최근 경기'}</em></h2>
       <div class="kv"><div><b>${p.lh.toFixed(2)}</b><span>홈 xG</span></div><div><b>${p.la.toFixed(2)}</b><span>원정 xG</span></div>
       <div><b>${pct(p.ou.O)}</b><span>2.5 오버</span></div><div><b>${pct(p.btts)}</b><span>양팀 득점</span></div></div>
       <p class="sub" style="margin:10px 0 0">유력 스코어 ${p.top.map(s => `<b style="color:var(--ink)">${s.s}</b> ${pct(s.p)}`).join(' · ')}</p>
@@ -1278,7 +1283,7 @@ const App = (() => {
       <div class="cols"><div>${absList(h, p.ah)}</div><div>${absList(a, p.aa)}</div></div>
       ${p.hasConfirmed || fin ? '' : `<details class="pkbox" ${Object.keys(absentAll()[fid] || {}).length ? 'open' : ''}><summary>결장자 직접 체크 <span class="sub">· 뉴스 보고 누르면 바로 반영 (출전 → 결장 → 불투명)</span></summary>
         <div class="cols"><div><div style="font-weight:700;margin:6px 0">${esc(tn(h))}</div>${absentPicker(h, p.uh)}</div><div><div style="font-weight:700;margin:6px 0">${esc(tn(a))}</div>${absentPicker(a, p.ua)}</div></div></details>`}
-      ${p.hasConfirmed || fin || lv ? '' : `<div class="note">확정 라인업은 보통 킥오프 20~60분 전에 나와요. ${S.realtime ? '이 화면을 열어두면 킥오프 75분 전부터 자동으로 확인해서 다시 계산해요.' : '그때 ↻을 누르면 다시 계산해요.'}</div>`}
+      ${p.hasConfirmed || fin || lv ? '' : `<div class="note">확정 라인업은 보통 킥오프 20~60분 전에 나와요. ${S.realtime ? '이 화면을 열어두면 킥오프 75분 전부터 자동으로 확인해서 다시 계산해요.' : '그때 ↻을 누르면 다시 계산해요.'}${p.mkt ? ' <b>컵대회 확률은 해외 배당 기준이라 결장 체크로는 바뀌지 않아요.</b>' : ''}</div>`}
     </div>`;
   }
 
@@ -1408,7 +1413,7 @@ const App = (() => {
     const { f, p, table } = cur, sp = spOf(f), hoop = sp === 'basketball';
     const H = tn(f.teams.home), A = tn(f.teams.away), R = [], K = [];
     const vol = sp === 'volleyball', eh = hoop ? p.eh : p.lh, ea = hoop ? p.ea : p.la, u = vol ? '세트' : '점';
-    if (opt) {
+    if (opt && !p.mkt) {
       const gap = (opt.p - opt.imp) * 100;
       if (gap > 0) R.push(`모델 확률 ${pct(opt.p)}가 배당 환산 ${pct(opt.imp)}보다 ${gap.toFixed(0)}%p 높아요. 배당이 실제 가능성보다 후하다는 뜻이에요.`);
       else K.push(`모델 확률 ${pct(opt.p)}가 배당 환산 ${pct(opt.imp)}보다 낮아요.`);
@@ -1459,7 +1464,7 @@ const App = (() => {
     const H = tn(f.teams.home), A = tn(f.teams.away);
     const R = [], K = [];
     const keyNames = ab => ab.items.filter(x => x.key && x.kind !== '출전 불투명').slice(0, 3).map(x => `${x.name}(${Model.POS_KO[x.pos] || '-'})`);
-    if (opt) {
+    if (opt && !p.mkt) {
       const gap = (opt.p - opt.imp) * 100;
       if (gap > 0) R.push(`모델 확률 ${pct(opt.p)}가 배당 환산 ${pct(opt.imp)}보다 ${gap.toFixed(0)}%p 높아요. 배당이 실제 가능성보다 후하다는 뜻이에요.`);
       else K.push(`모델 확률 ${pct(opt.p)}가 배당 환산 ${pct(opt.imp)}보다 낮아요.`);
@@ -1534,10 +1539,11 @@ const App = (() => {
     const fav = [['H', c.H, `${H} 승`], ['D', c.D, '무승부'], ['A', c.A, `${A} 승`]].sort((x, y) => y[1] - x[1])[0];
     let level, title, sub, opt = null, side = fav[0];
     if (opts.length) {
-      const cup = CUPS.has(f.league.id), g = grade(opts, p.conf, f.league.id);
+      const cup = CUPS.has(f.league.id), g = grade(opts, p.conf, f.league.id, p.mkt);
       level = g.level;
-      if (g.level !== '관망') { opt = g.best; side = opt.side; title = `${opt.label} <span class="od">@${opt.odd.toFixed(2)} ${esc(opt.src || '')}</span>`; sub = `모델 ${pct(opt.p)} · 배당 환산 ${pct(opt.imp)} · 기대값 ${sgn(opt.ev)}`; }
-      else if (cup) { level = '참고용'; title = `${fav[2]} ${pct(fav[1])}`; sub = '컵대회는 추천하지 않아요. 리그 수준이 다른 팀끼리의 실력 차이나 중립 경기장을 계산에 넣지 못해서, 배당과 차이가 나도 믿기 어려워요.'; }
+      if (g.level !== '관망') { opt = g.best; side = opt.side; title = `${opt.label} <span class="od">@${opt.odd.toFixed(2)} ${esc(opt.src || '')}</span>`; sub = `모델 ${pct(opt.p)} · 배당 환산 ${pct(opt.imp)} · 기대값 ${sgn(opt.ev)}`; if (cup) sub = `해외 배당으로 계산한 확률 ${pct(opt.p)} (90분 기준). 지난 컵 경기에서 60% 이상이던 팀은 약 77%가 이겼어요. 다만 배당이 낮아서, 자주 맞아도 수익이 난다는 뜻은 아니에요.`; }
+      else if (cup && p.mkt) { title = '관망 — 뚜렷하게 유력한 팀이 없어요'; sub = `해외 배당 기준으로 ${fav[2]} ${pct(fav[1])}. 컵대회는 60% 이상일 때만 추천해요.`; }
+      else if (cup) { level = '참고용'; title = `${fav[2]} ${pct(fav[1])}`; sub = '해외 승무패 배당이 없어서 추천은 하지 않아요. 컵대회는 리그 수준이 다른 팀끼리 붙어서, 배당 없이 계산한 확률은 잘 안 맞아요.'; }
       else { title = '관망 — 배당 대비 가치 있는 선택이 없어요'; sub = `모델이 가장 높게 보는 건 ${fav[2]} (${pct(fav[1])})지만 배당이 그만큼 후하지 않아요.`; }
     } else {
       // 한국 리그는 자동 배당이 없으니 배당을 기다리는 것처럼 보이지 않게 모델 결론만 보여 줌
@@ -1545,12 +1551,12 @@ const App = (() => {
       level = kor ? '모델 예측' : '배당 입력 전';
       title = fav[1] >= 0.55 ? `${fav[2]} 우세` : fav[1] >= (spOf(f) === 'soccer' ? 0.45 : 0.52) ? `${fav[2]} 약간 우세` : '접전';
       sub = `${H} ${pct(c.H)}${spOf(f) === 'soccer' ? ` · 무 ${pct(c.D)}` : ''} · ${A} ${pct(c.A)}${vol && p.top ? ` · 유력 세트 스코어 ${p.top[0].s}` : ''}. ${kor ? '이 리그는 자동 배당이 없어요. 배당 탭에 직접 넣으면 걸 만한지도 판단해요.' : '배당이 들어오면 걸 만한지까지 판단해요.'}`;
-      if (CUPS.has(f.league.id)) { level = '참고용'; sub = sub.replace('배당이 들어오면 걸 만한지까지 판단해요.', '컵대회는 팀 간 리그 수준 차이를 계산에 넣지 못해 추천은 하지 않아요.'); }
+      if (CUPS.has(f.league.id)) { level = '참고용'; sub = sub.replace('배당이 들어오면 걸 만한지까지 판단해요.', '컵대회는 해외 배당이 들어오면 그 기준으로 다시 계산해서 추천해요.'); }
     }
     if (live) { title = `${fav[2]} ${fav[1] >= 0.55 ? '우세' : fav[1] >= 0.45 ? '약간 우세' : '(접전)'}로 봤어요`; sub = `경기 시작 전 모델 ${pct(fav[1])}. 지금 상황은 위의 경기 중 분석을 보세요.`; level = '경기 전'; }
     const { R, K } = explain(side, c, opt);
     cur.pre = false;
-    const lc = { '추천': 'l1', '약한 추천': 'l2', '관망': 'l3', '배당 입력 전': 'l4', '모델 예측': 'l4', '경기 전': 'l3', '참고용': 'l4' }[level];
+    const lc = { '추천': 'l1', '유력': 'l1', '약한 추천': 'l2', '관망': 'l3', '배당 입력 전': 'l4', '모델 예측': 'l4', '경기 전': 'l3', '참고용': 'l4' }[level];
     const inSlip = opt && getSlip().some(x => x.fid === f.fixture.id && x.mk === opt.mk && x.k === opt.k);
     box.className = `sec card rec ${lc}`;
     box.innerHTML = `<div class="rk">${live ? '경기 전 분석' : '분석 결론'} · <b>${level}</b></div><div class="rt">${title}</div><div class="rs">${sub}</div>
