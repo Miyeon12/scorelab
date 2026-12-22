@@ -10,18 +10,32 @@ const App = (() => {
     { id: 3, ko: '유로파리그', c: 'UEFA', on: 0 },
     { id: 848, ko: '컨퍼런스리그', c: 'UEFA', on: 0 },
     { id: 17, ko: 'AFC 챔피언스리그', c: '아시아 · K리그 팀 출전', on: 0 },
-    { id: 45, ko: 'FA컵', c: '잉글랜드 컵', on: 0 },
-    { id: 48, ko: '카라바오컵', c: '잉글랜드 리그컵', on: 0 },
-    { id: 143, ko: '코파 델 레이', c: '스페인 컵', on: 0 },
-    { id: 81, ko: 'DFB 포칼', c: '독일 컵', on: 0 },
-    { id: 137, ko: '코파 이탈리아', c: '이탈리아 컵', on: 0 },
-    { id: 66, ko: '쿠프 드 프랑스', c: '프랑스 컵', on: 0 },
     { id: 88, ko: '에레디비시', c: '네덜란드', on: 0 },
     { id: 94, ko: '프리메이라리가', c: '포르투갈', on: 0 },
     { id: 40, ko: '챔피언십', c: '잉글랜드 2부', on: 0 },
     { id: 98, ko: 'J1 리그', c: '일본', on: 1 },
     { id: 292, ko: 'K리그1', c: '한국 · 다음', on: 1 },
     { id: 293, ko: 'K리그2', c: '한국 · 다음', on: 0 },
+    // 컵대회·슈퍼컵 (cup: 순위표 없음, 설정에서 따로 묶음)
+    { id: 18, ko: 'AFC 챔피언스리그 2', c: '아시아', on: 1, cup: 1 },
+    { id: 7, ko: 'AFC 아시안컵', c: '국가대표', on: 1, cup: 1 },
+    { id: 45, ko: 'FA컵', c: '잉글랜드', on: 1, cup: 1 },
+    { id: 48, ko: '카라바오컵', c: '잉글랜드 리그컵', on: 1, cup: 1 },
+    { id: 143, ko: '코파 델 레이', c: '스페인', on: 1, cup: 1 },
+    { id: 137, ko: '코파 이탈리아', c: '이탈리아', on: 1, cup: 1 },
+    { id: 81, ko: 'DFB 포칼', c: '독일', on: 1, cup: 1 },
+    { id: 66, ko: '쿠프 드 프랑스', c: '프랑스', on: 1, cup: 1 },
+    { id: 90, ko: 'KNVB 베이커', c: '네덜란드', on: 1, cup: 1 },
+    { id: 96, ko: '타사 드 포르투갈', c: '포르투갈', on: 1, cup: 1 },
+    { id: 181, ko: '스코티시컵', c: '스코틀랜드', on: 0, cup: 1 },
+    { id: 185, ko: '스코티시 리그컵', c: '스코틀랜드', on: 0, cup: 1 },
+    { id: 531, ko: 'UEFA 슈퍼컵', c: '유럽', on: 1, cup: 1 },
+    { id: 528, ko: '커뮤니티 실드', c: '잉글랜드 슈퍼컵', on: 1, cup: 1 },
+    { id: 556, ko: '스페인 슈퍼컵', c: '스페인', on: 1, cup: 1 },
+    { id: 547, ko: '이탈리아 슈퍼컵', c: '이탈리아', on: 1, cup: 1 },
+    { id: 529, ko: '독일 슈퍼컵', c: '독일', on: 1, cup: 1 },
+    { id: 526, ko: '프랑스 슈퍼컵', c: '프랑스', on: 1, cup: 1 },
+    { id: 543, ko: '네덜란드 슈퍼컵', c: '네덜란드', on: 1, cup: 1 },
     { id: 1001, sp: 'basketball', ko: 'NBA', c: '미국', on: 1 },
     { id: 1002, sp: 'basketball', ko: '유로리그', c: '유럽', on: 0 },
     { id: 1003, sp: 'basketball', ko: 'ACB', c: '스페인', on: 0 },
@@ -54,6 +68,8 @@ const App = (() => {
   if ((S.v || 0) < 4) { S = { ...S, v: 4, leagues: [...new Set([...S.leagues, 292, 1004, 2002])] }; Store.set('settings', S); }
   // v3.1: 목록 갱신 기본 15초 (예전 기본 60초였던 경우만)
   if ((S.v || 0) < 5) { S = { ...S, v: 5, refresh: S.refresh >= 60 ? 15 : S.refresh }; Store.set('settings', S); }
+  // v3.3: 컵대회를 한 번 켜 줌 (예전엔 기본이 꺼짐이라 있는 줄 모르기 쉬웠음)
+  if ((S.v || 0) < 6) { S = { ...S, v: 6, leagues: [...new Set([...S.leagues, ...LEAGUES.filter(l => l.cup && l.on).map(l => l.id)])] }; Store.set('settings', S); }
   const settings = () => S;
   const save = () => Store.set('settings', S);
 
@@ -182,7 +198,10 @@ const App = (() => {
       <p class="sub" style="margin:8px 0 0">적중 = 가장 높은 확률을 준 결과가 맞은 비율. 배당이 있는 리그는 배당이 남아 있는 같은 경기들끼리 비교했어요. <b>배당</b>은 배당이 가장 낮았던 쪽(시장 예상)의 적중률, <b>단순</b>은 '홈팀' 또는 '승률 높은 팀'만 고른 적중률이에요.</p>
       <p class="sub" style="margin:6px 0 0">결론: 모델은 단순 기준보다는 낫지만 <b>배당(시장)보다는 못 맞혀요</b>. 추천대로 걸었을 때 수익률도 오차(±)가 커서 <b>돈을 번다는 근거가 없어요</b>. 추천은 참고만 하세요.</p></div>`;
   }
-  function grade(opts, conf) {
+  // 컵대회는 하부 리그 팀과의 수준 차이·중립 경기장을 모델이 모르므로 추천하지 않음
+  const CUPS = new Set(LEAGUES.filter(l => l.cup).map(l => l.id));
+  function grade(opts, conf, lid) {
+    if (CUPS.has(lid)) return { level: '관망', best: null };
     // 기대값이 비슷하면 확률 높은 쪽을 우선 (켈리 비율 = 기대값 / (배당-1))
     // 시장 확률과 12%p 넘게 차이 나면 모델 쪽 오류일 가능성이 커서 추천에서 뺌
     const best = opts.filter(o => !o.nm && o.p >= 0.28 && o.p - o.imp <= 0.12).sort((x, y) => kelly(y) - kelly(x))[0];
@@ -199,7 +218,7 @@ const App = (() => {
   }
   function quickGrade(fid) {
     const opts = predOpts(fid);
-    return opts.length ? grade(opts) : null;
+    return opts.length ? grade(opts, undefined, (preds()[fid] || {}).lid) : null;
   }
   // 조합에 넣을 항목
   const itemOf = (f, o) => ({ fid: f.fixture.id, mk: o.mk, k: o.k, side: o.side, label: o.label, short: o.short, odd: o.odd, p: o.p, imp: o.imp, ev: o.ev, margin: o.margin, line: o.line, src: o.src, home: tn(f.teams.home), away: tn(f.teams.away), ts: f.fixture.timestamp, lid: f.league.id });
@@ -515,7 +534,7 @@ const App = (() => {
     list.filter(f => f.fixture.status.short === 'NS').forEach(f => {
       const pr = preds()[f.fixture.id];
       if (!pr) return;
-      const g = grade(predOpts(f.fixture.id), pr.q ? '보통' : undefined);
+      const g = grade(predOpts(f.fixture.id), pr.q ? '보통' : undefined, f.league.id);
       if (g.level !== '관망') recs.push({ f, g });
     });
     if (!recs.length) return '';
@@ -611,7 +630,8 @@ const App = (() => {
   let tLid = null;
   async function tableTab() {
     const v = $('#view');
-    const lids = sportLids().length ? sportLids() : LEAGUES.filter(l => l.sp === S.sport && !l.na).map(l => l.id);
+    const cupId = new Set(LEAGUES.filter(l => l.cup).map(l => l.id)), tl = sportLids().filter(id => !cupId.has(id)); // 컵은 순위표가 없음
+    const lids = tl.length ? tl : LEAGUES.filter(l => l.sp === S.sport && !l.na && !l.cup).map(l => l.id);
     if (!lids.includes(tLid)) tLid = lids[0];
     v.innerHTML = `${sportBar()}<div class="chips">${lids.map(id => `<button class="chip${id === tLid ? ' on' : ''}" data-tl="${id}">${esc(LKO[id])}</button>`).join('')}</div><div id="list">${skel()}</div>`;
     bindSport(tableTab);
@@ -765,7 +785,7 @@ const App = (() => {
     const pr = preds(), od = oddsAll(), t = nowS();
     const cands = [];
     Object.entries(pr).forEach(([fid, p]) => {
-      if (!(p.ts > t)) return;
+      if (!(p.ts > t) || CUPS.has(p.lid)) return;
       void od;
       const opts = predOpts(fid);
       if (!opts.length) return;
@@ -793,7 +813,7 @@ const App = (() => {
     const brier = ['H', 'D', 'A'].reduce((s, k) => s + (p[k] - (k === r ? 1 : 0)) ** 2, 0);
     let vb = null;
     if (o) {
-      const g = grade(options({ h: p.h, a: p.a, sp: p.sport }, o, Model.ctxOf(p)));
+      const g = grade(options({ h: p.h, a: p.a, sp: p.sport }, o, Model.ctxOf(p)), undefined, p.lid);
       if (g.level !== '관망') vb = { label: g.best.label, profit: settle(g.best, p.res) ? g.best.odd - 1 : -1 };
     }
     return { r, pick, hit: pick === r, brier, vb };
@@ -899,7 +919,7 @@ const App = (() => {
         <p class="sub" style="margin:6px 0 0">경기 화면에서 팀 이름 옆 ☆을 누르면 추가돼요. 내 팀 경기는 경기 목록 맨 위에 모아서 보여요.</p>
       </div>
       <div class="card"><h2 class="ct">리그</h2>
-        ${SPORTS.map(([k, n, ic]) => { const ls = LEAGUES.filter(l => l.sp === k && !l.na), on = ls.filter(l => S.leagues.includes(l.id)).length; return `<details class="lgd2"><summary><span>${ic} ${n}</span><em>${on}/${ls.length} 켜짐</em></summary>${ls.map(l => `<label class="ck"><input type="checkbox" data-lg="${l.id}" ${S.leagues.includes(l.id) ? 'checked' : ''}> ${esc(l.ko)} <span class="sub">${esc(l.c)}</span></label>`).join('')}</details>`; }).join('')}
+        ${[...SPORTS.slice(0, 1), ['cup', '컵대회·슈퍼컵', '🏆'], ...SPORTS.slice(1)].map(([k, n, ic]) => { const ls = LEAGUES.filter(l => (k === 'cup' ? l.cup : l.sp === k && !l.cup) && !l.na), on = ls.filter(l => S.leagues.includes(l.id)).length; return `<details class="lgd2"><summary><span>${ic} ${n}</span><em>${on}/${ls.length} 켜짐</em></summary>${ls.map(l => `<label class="ck"><input type="checkbox" data-lg="${l.id}" ${S.leagues.includes(l.id) ? 'checked' : ''}> ${esc(l.ko)} <span class="sub">${esc(l.c)}</span></label>`).join('')}</details>`; }).join('')}
       </div>
       <div class="card"><h2 class="ct">분석</h2>
         <div class="fl" style="align-items:center"><span>주전 파악에 쓸 최근 라인업</span><select id="depth" style="width:auto">${[1, 2, 3].map(n => `<option value="${n}" ${S.depth == n ? 'selected' : ''}>최근 ${n}경기</option>`).join('')}</select></div>
@@ -1514,9 +1534,10 @@ const App = (() => {
     const fav = [['H', c.H, `${H} 승`], ['D', c.D, '무승부'], ['A', c.A, `${A} 승`]].sort((x, y) => y[1] - x[1])[0];
     let level, title, sub, opt = null, side = fav[0];
     if (opts.length) {
-      const g = grade(opts, p.conf);
+      const cup = CUPS.has(f.league.id), g = grade(opts, p.conf, f.league.id);
       level = g.level;
       if (g.level !== '관망') { opt = g.best; side = opt.side; title = `${opt.label} <span class="od">@${opt.odd.toFixed(2)} ${esc(opt.src || '')}</span>`; sub = `모델 ${pct(opt.p)} · 배당 환산 ${pct(opt.imp)} · 기대값 ${sgn(opt.ev)}`; }
+      else if (cup) { level = '참고용'; title = `${fav[2]} ${pct(fav[1])}`; sub = '컵대회는 추천하지 않아요. 리그 수준이 다른 팀끼리의 실력 차이나 중립 경기장을 계산에 넣지 못해서, 배당과 차이가 나도 믿기 어려워요.'; }
       else { title = '관망 — 배당 대비 가치 있는 선택이 없어요'; sub = `모델이 가장 높게 보는 건 ${fav[2]} (${pct(fav[1])})지만 배당이 그만큼 후하지 않아요.`; }
     } else {
       // 한국 리그는 자동 배당이 없으니 배당을 기다리는 것처럼 보이지 않게 모델 결론만 보여 줌
@@ -1524,11 +1545,12 @@ const App = (() => {
       level = kor ? '모델 예측' : '배당 입력 전';
       title = fav[1] >= 0.55 ? `${fav[2]} 우세` : fav[1] >= (spOf(f) === 'soccer' ? 0.45 : 0.52) ? `${fav[2]} 약간 우세` : '접전';
       sub = `${H} ${pct(c.H)}${spOf(f) === 'soccer' ? ` · 무 ${pct(c.D)}` : ''} · ${A} ${pct(c.A)}${vol && p.top ? ` · 유력 세트 스코어 ${p.top[0].s}` : ''}. ${kor ? '이 리그는 자동 배당이 없어요. 배당 탭에 직접 넣으면 걸 만한지도 판단해요.' : '배당이 들어오면 걸 만한지까지 판단해요.'}`;
+      if (CUPS.has(f.league.id)) { level = '참고용'; sub = sub.replace('배당이 들어오면 걸 만한지까지 판단해요.', '컵대회는 팀 간 리그 수준 차이를 계산에 넣지 못해 추천은 하지 않아요.'); }
     }
     if (live) { title = `${fav[2]} ${fav[1] >= 0.55 ? '우세' : fav[1] >= 0.45 ? '약간 우세' : '(접전)'}로 봤어요`; sub = `경기 시작 전 모델 ${pct(fav[1])}. 지금 상황은 위의 경기 중 분석을 보세요.`; level = '경기 전'; }
     const { R, K } = explain(side, c, opt);
     cur.pre = false;
-    const lc = { '추천': 'l1', '약한 추천': 'l2', '관망': 'l3', '배당 입력 전': 'l4', '모델 예측': 'l4', '경기 전': 'l3' }[level];
+    const lc = { '추천': 'l1', '약한 추천': 'l2', '관망': 'l3', '배당 입력 전': 'l4', '모델 예측': 'l4', '경기 전': 'l3', '참고용': 'l4' }[level];
     const inSlip = opt && getSlip().some(x => x.fid === f.fixture.id && x.mk === opt.mk && x.k === opt.k);
     box.className = `sec card rec ${lc}`;
     box.innerHTML = `<div class="rk">${live ? '경기 전 분석' : '분석 결론'} · <b>${level}</b></div><div class="rt">${title}</div><div class="rs">${sub}</div>

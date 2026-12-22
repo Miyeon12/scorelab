@@ -24,8 +24,17 @@ const Api = (() => {
     2001: 'baseball/mlb',
     // 컵대회 (ESPN)
     45: 'soccer/eng.fa', 48: 'soccer/eng.league_cup', 143: 'soccer/esp.copa_del_rey', 81: 'soccer/ger.dfb_pokal', 137: 'soccer/ita.coppa_italia',
-    66: 'soccer/fra.coupe_de_france', 848: 'soccer/uefa.europa.conf', 17: 'soccer/afc.champions'
+    66: 'soccer/fra.coupe_de_france', 848: 'soccer/uefa.europa.conf', 17: 'soccer/afc.champions',
+    18: 'soccer/afc.cup', 7: 'soccer/afc.asian.cup', 90: 'soccer/ned.cup', 96: 'soccer/por.taca.portugal', 181: 'soccer/sco.tennents', 185: 'soccer/sco.cis',
+    531: 'soccer/uefa.super_cup', 528: 'soccer/eng.charity', 556: 'soccer/esp.super_cup', 547: 'soccer/ita.super_cup', 529: 'soccer/ger.super_cup', 526: 'soccer/fra.super_cup', 543: 'soccer/ned.supercup'
   };
+  // 경기가 드문 대회: 진행 중·곧 시작하는 경기가 없으면 실시간 조회를 최대 10분 쉼
+  const RARE = new Set([45, 48, 143, 81, 137, 66, 18, 7, 90, 96, 181, 185, 531, 528, 556, 547, 529, 526, 543]), restTill = {};
+  function rest(lid, fx) {
+    if (!RARE.has(lid)) return;
+    const now = Date.now(), next = fx.filter(f => f.fixture.status.short === 'NS').map(f => f.fixture.timestamp * 1000).filter(t => t > now - 36e5);
+    restTill[lid] = fx.some(f => live.has(f.fixture.status.short)) ? 0 : Math.min(now + 6e5, ...next);
+  }
   // 한국 리그: 다음 스포츠 일정 API (앱 안의 /proxy 중계로 받음)
   const NV = { 292: ['kl', 'kfootball', 'soccer'], 293: ['kl2', 'kfootball', 'soccer'], 1004: ['kbl', 'basketball', 'basketball'], 1005: ['wkbl', 'basketball', 'basketball'], 2002: ['kbo', 'kbaseball', 'baseball'],
     3001: ['vl', 'volleyball', 'volleyball'], 3002: ['wvl', 'volleyball', 'volleyball'] };
@@ -336,8 +345,8 @@ const Api = (() => {
 
   async function liveAll(force, lids) {
     const ls = (lids || enabledLids()).filter(has);
-    const res = await Promise.all(ls.map(lid => NV[lid] ? nvGames(lid, today(), today(), 30, force).catch(() => []) : getJson(`${SITE}${PATH[lid]}/scoreboard`, 30, force)
-      .then(d => (d.events || []).map(e => conv(e, lid)).filter(Boolean)).catch(() => [])));
+    const res = await Promise.all(ls.filter(l => !(restTill[l] > Date.now())).map(lid => NV[lid] ? nvGames(lid, today(), today(), 30, force).catch(() => []) : getJson(`${SITE}${PATH[lid]}/scoreboard`, 30, force)
+      .then(d => { const fx = (d.events || []).map(e => conv(e, lid)).filter(Boolean); rest(lid, fx); return fx; }).catch(() => [])));
     return res.flat().filter(f => live.has(f.fixture.status.short));
   }
 

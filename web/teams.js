@@ -1,5 +1,6 @@
 // 팀 이름 한국어 변환. API 영문 이름을 정규화해서 사전에서 찾고, 없으면 사용자가 설정에서 직접 지정.
 const Teams = (() => {
+  const NAT = Object.fromEntries('saudi arabia:사우디아라비아,palestine:팔레스타인,oman:오만,kuwait:쿠웨이트,uzbekistan:우즈베키스탄,iran:이란,ir iran:이란,north korea:북한,jordan:요르단,south korea:대한민국,korea republic:대한민국,united arab emirates:아랍에미리트,vietnam:베트남,lebanon:레바논,yemen:예멘,australia:호주,tajikistan:타지키스탄,iraq:이라크,singapore:싱가포르,japan:일본,qatar:카타르,thailand:태국,indonesia:인도네시아,syria:시리아,kyrgyzstan:키르기스스탄,kyrgyz republic:키르기스스탄,china:중국,china pr:중국,bahrain:바레인,india:인도,hong kong:홍콩,malaysia:말레이시아,turkmenistan:투르크메니스탄,philippines:필리핀'.split(',').map(x => x.split(':')));
   const D = {
     // 잉글랜드
     'arsenal': '아스널', 'aston villa': '애스턴 빌라', 'bournemouth': '본머스', 'brentford': '브렌트퍼드', 'brighton': '브라이턴', 'brighton hove albion': '브라이턴',
@@ -19,6 +20,8 @@ const Teams = (() => {
     'alaves': '알라베스', 'espanyol': '에스파뇰', 'levante': '레반테', 'elche': '엘체', 'oviedo': '오비에도', 'real oviedo': '오비에도', 'las palmas': '라스팔마스',
     'leganes': '레가네스', 'valladolid': '바야돌리드', 'deportivo': '데포르티보', 'deportivo la coruna': '데포르티보', 'racing santander': '라싱 산탄데르', 'almeria': '알메리아', 'granada': '그라나다', 'cadiz': '카디스',
     // 이탈리아
+    // 국가대표 (이름이 정확히 같을 때만)
+    ...NAT,
     'inter': '인테르', 'internazionale': '인테르', 'inter milan': '인테르', 'milan': 'AC 밀란', 'juventus': '유벤투스', 'napoli': '나폴리', 'atalanta': '아탈란타', 'roma': 'AS 로마', 'lazio': '라치오',
     'fiorentina': '피오렌티나', 'bologna': '볼로냐', 'torino': '토리노', 'genoa': '제노아', 'udinese': '우디네세', 'cagliari': '칼리아리', 'lecce': '레체',
     'verona': '베로나', 'hellas verona': '베로나', 'parma': '파르마', 'como': '코모', 'sassuolo': '사수올로', 'cremonese': '크레모네세', 'pisa': '피사',
@@ -84,7 +87,7 @@ const Teams = (() => {
     return base.split(' ').filter(w => w && !STOP.has(w) && !/^\d+$/.test(w)).join(' ');
   };
   // 여러 팀 이름에 흔히 들어가는 단어는 정확히 같을 때만 (예: Charlton Athletic ≠ 빌바오, Paris FC ≠ PSG)
-  const LOOSE = new Set(['athletic', 'athletics', 'inter', 'paris', 'sporting', 'nacional', 'deportivo', 'vitoria', 'estrela', 'tokyo', 'yokohama', 'seoul', 'busan', 'milan', 'derby']);
+  const LOOSE = new Set([...Object.keys(NAT), 'athletic', 'athletics', 'inter', 'paris', 'sporting', 'nacional', 'deportivo', 'vitoria', 'estrela', 'tokyo', 'yokohama', 'seoul', 'busan', 'milan', 'derby']);
   const KEYS = Object.keys(D).sort((a, b) => b.length - a.length);
   const cache = new Map();
 
