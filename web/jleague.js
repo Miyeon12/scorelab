@@ -54,7 +54,7 @@ window.JL = (function () {
     return { st: end && p === 'extra-first-half' ? 'BT' : 'ET', el: end ? (base === 90 ? 105 : 120) : el, pk };
   }
   // 일정 페이지 한 장으로 여러 경기 점수를 한꺼번에
-  async function list(ttl = 25e3) {
+  async function list(ttl = 40e3) {
     const o = await page('match/', ttl), out = new Map();
     if (!o) return out;
     for (const m of o.matchAll(/\{"id":"(20\d{8})","state":"/g)) {

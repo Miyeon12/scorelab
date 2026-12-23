@@ -499,9 +499,12 @@ const Api = (() => {
     jlSave(m);
     return m;
   }
+  // 일정표는 사이트가 1분 넘게 묶어 내보내서 경기 화면보다 늦다 → 방금 경기 화면에서 본 상태가 더 앞서면 그걸 쓴다
+  const jlSeen = new Map(), jlStep = s => (({ NS: 0, '1H': 1, HT: 2, '2H': 3, LIVE: 3, BT: 4, ET: 5, P: 6 })[s.st] ?? 9) * 1000 + (s.el || 0);
+  const jlFresh = (id, s) => { const c = jlSeen.get(id); return c && Date.now() - c.t < 3 * 6e4 && (!s || jlStep(c.s) >= jlStep(s)) ? c.s : s; };
   async function jlMerge(list) {
     const now = Date.now(), ms = f => f.fixture.timestamp * 1000;
-    const soon = list.filter(f => f.fixture.status.short === 'NS' && ms(f) > now - 5 * 36e5 && ms(f) < now + 8 * 864e5);
+    const soon = list.filter(f => (f.fixture.status.short === 'NS' || live.has(f.fixture.status.short)) && ms(f) > now - 5 * 36e5 && ms(f) < now + 8 * 864e5);
     let m = jlMap();
     const fin = Store.get('c:jl:fin') || {};
     if (soon.some(f => !m[f.fixture.id]) && now - jlTry > 9e5) {
@@ -514,7 +517,7 @@ const Api = (() => {
       const rows = await JL.list().catch(() => new Map());
       await Promise.all(act.map(async f => {
         const x = rows.get(m[f.fixture.id]);
-        let s = x ? JL.rowState(x, ms(f)) : null;
+        let s = jlFresh(f.fixture.id, x ? JL.rowState(x, ms(f)) : null);
         if (!s) s = await JL.detail(m[f.fixture.id], 55e3).catch(() => null); // 일정표에 없거나 점수가 비면 경기 페이지로
         if (!s || s.st === 'NS') return;
         jlPut(f, s);
@@ -522,7 +525,7 @@ const Api = (() => {
       }));
       Store.set('c:jl:fin', fin);
     }
-    list.forEach(f => { const s = fin[f.fixture.id]; if (s && (f.fixture.status.short === 'NS' || (s.gh === f.goals.home && s.ga === f.goals.away))) jlPut(f, s); });
+    list.forEach(f => { const s = fin[f.fixture.id]; if (s && (!jlFin(f.fixture.status.short) || (s.gh === f.goals.home && s.ga === f.goals.away))) jlPut(f, s); });
   }
   // 천황배 상세 중계 (LiveX 축구 화면이 읽는 모양으로)
   async function jlLive(id) {
@@ -536,6 +539,7 @@ const Api = (() => {
     let d = await JL.detail(m[id], over ? 6e5 : 25e3);
     if (d && over && d.type !== 'post') d = await JL.detail(m[id], 25e3); // 끝났는데 경기 중에 받아 둔 화면이면 다시
     if (!d) return null;
+    if (d.type !== 'pre') jlSeen.set(+id, { t: Date.now(), s: { st: d.st, el: d.el, gh: d.gh, ga: d.ga, pk: d.pk } });
     if (d.st !== 'NS' && !(over && d.type !== 'post')) jlPut(f, d);
     const hid = String(f.teams.home.id), aid = String(f.teams.away.id), tid = s => s === 'home' ? hid : aid;
     const kev = d.ev.map((e, i) => ({ id: `${i}-${e.k}-${e.min}`, type: { type: e.k, text: e.k }, clock: { displayValue: e.at }, team: { id: tid(e.side) }, scoringPlay: /goal/.test(e.k), athletesInvolved: [{ displayName: JL.name(e.p) }],

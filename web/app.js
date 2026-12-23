@@ -1305,11 +1305,11 @@ const App = (() => {
       <p class="sub" style="margin:10px 0 0">유력 스코어 ${p.top.map(s => `<b style="color:var(--ink)">${s.s}</b> ${pct(s.p)}`).join(' · ')}</p>
     </div>
 
-    <div class="sec card"><h2>결장·출전 <em>${p.hasConfirmed ? '확정 라인업 반영' : '라인업 발표 전'}</em></h2>
+    <div class="sec card"><h2>결장·출전 <em>${p.hasConfirmed ? '확정 라인업 반영' : cur.ex?.rosters?.length ? '선발 명단 나옴' : '라인업 발표 전'}</em></h2>
       <div class="cols"><div>${absList(h, p.ah)}</div><div>${absList(a, p.aa)}</div></div>
       ${p.hasConfirmed || fin ? '' : `<details class="pkbox" ${Object.keys(absentAll()[fid] || {}).length ? 'open' : ''}><summary>결장자 직접 체크 <span class="sub">· 뉴스 보고 누르면 바로 반영 (출전 → 결장 → 불투명)</span></summary>
         <div class="cols"><div><div style="font-weight:700;margin:6px 0">${esc(tn(h))}</div>${absentPicker(h, p.uh)}</div><div><div style="font-weight:700;margin:6px 0">${esc(tn(a))}</div>${absentPicker(a, p.ua)}</div></div></details>`}
-      ${p.hasConfirmed || fin || lv ? '' : `<div class="note">확정 라인업은 보통 킥오프 20~60분 전에 나와요. ${S.realtime ? '이 화면을 열어두면 킥오프 75분 전부터 자동으로 확인해서 다시 계산해요.' : '그때 ↻을 누르면 다시 계산해요.'}${p.mkt ? ' <b>컵대회 확률은 배당 기준이라 결장 체크로는 바뀌지 않아요.</b>' : ''}</div>`}
+      ${p.hasConfirmed || fin || lv || cur.ex?.rosters?.length ? '' : `<div class="note">확정 라인업은 보통 킥오프 20~60분 전에 나와요. ${S.realtime ? '이 화면을 열어두면 킥오프 75분 전부터 자동으로 확인해서 다시 계산해요.' : '그때 ↻을 누르면 다시 계산해요.'}${p.mkt ? ' <b>컵대회 확률은 배당 기준이라 결장 체크로는 바뀌지 않아요.</b>' : ''}</div>`}
     </div>`;
   }
 
@@ -1536,7 +1536,7 @@ const App = (() => {
       const defOut = [...p.ah.items, ...p.aa.items].filter(x => x.key && (x.pos === 'D' || x.pos === 'G')).length;
       if (defOut && over) R.push(`수비 주전 ${defOut}명 이탈`);
     }
-    if (!p.hasConfirmed && !isFin(f) && !isLive(f)) K.push('라인업 발표 전이에요. 킥오프 직전에 다시 확인하세요.');
+    if (!p.hasConfirmed && !isFin(f) && !isLive(f)) K.push(cur?.ex?.rosters?.length ? '선발 명단이 나왔어요. 이 대회는 명단이 확률에 자동으로 반영되지 않으니 빠진 주전이 있는지 직접 봐 주세요.' : '라인업 발표 전이에요. 킥오프 직전에 다시 확인하세요.');
     if (p.conf === '낮음') K.push('데이터가 적어 신뢰도가 낮아요.');
     const hh = h2hStat();
     if (hh && hh.n >= 3) {

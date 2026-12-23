@@ -1,8 +1,8 @@
 // 자동 업데이트: 깃허브 저장소의 web/ 폴더에 새 버전이 올라오면 받아 두었다가 다음에 열 때 적용.
 // 앱(APK) 자체가 새로 나오면 알림 띄우고 내려받기 링크를 보여 줌.
-window.SL_VER = '3.6.1';
+window.SL_VER = '3.6.2';
 window.SLUpdate = (function () {
-  const V = 361, NAME = window.SL_VER;
+  const V = 362, NAME = window.SL_VER;
   const RAW = 'https://raw.githubusercontent.com/Miyeon12/scorelab/main/web/';
   const ls = localStorage, num = k => +(ls.getItem(k) || 0);
   let state = { msg: '', apk: null, ready: null };
